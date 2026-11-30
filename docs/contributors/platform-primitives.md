@@ -59,6 +59,23 @@ with the threads it had suspended resumed and every handle it acquired closed.
 through `inlineHookInstall`, `inlineHookUninstall` and
 `inlineHookCommitTransaction`.
 
+Suspension alone does not make a patch safe; the freeze also covers what a
+suspended thread is doing and threads it did not see:
+
+- **Relocation on install.** Before resuming, the freeze reads each suspended
+  thread's context. A thread whose instruction pointer lies inside the bytes the
+  patch overwrites is moved to the equivalent instruction of the trampoline's
+  relocated copy, so it resumes executing whole instructions.
+- **Relocation on uninstall.** A thread whose instruction pointer lies inside the
+  trampoline's relocated copy is moved back to the equivalent instruction of the
+  restored original bytes. Trampoline slots are never freed while the module is
+  loaded, so a thread that has already passed through a trampoline never returns
+  into freed memory.
+- **Late threads.** A thread created after the snapshot by a peer that was not
+  yet suspended is not covered by one snapshot. The freeze takes snapshots until
+  one names no live thread it has not suspended, within the same 4096-thread
+  bound, and fails with -4 otherwise.
+
 Transactions prepare each distinct install page's writable-and-back transition
 once before suspending peers. Windows protection changes apply to whole pages,
 so hooks sharing a page reuse that preparation within the same transaction.

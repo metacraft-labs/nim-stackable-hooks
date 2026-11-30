@@ -30,24 +30,32 @@ parser inside the injector.
 
 ## How the address is obtained instead
 
-Ask a 32-bit process, and let it answer through the one channel every process
-has regardless of bitness: **its exit code**.
+Ask a 32-bit process. `src/stackable_hooks/tools/wow64_proc_probe.nim` is a
+small program built for i386. Running as a WOW64 process, its
+`GetModuleHandleW` + `GetProcAddress` resolve against exactly the `kernel32` the
+child will use.
 
-`src/stackable_hooks/tools/wow64_proc_probe.nim` is a small program built for
-i386. Running as a WOW64 process, its `GetModuleHandleW` + `GetProcAddress`
-resolve against exactly the `kernel32` the child will use, and it returns the
-resulting pointer as its exit code. A Windows exit code is a `DWORD` — exactly
-wide enough for a 32-bit pointer, with nothing to serialise, frame or parse,
-and no possibility of truncation.
+The probe answers on its standard output, never through its exit code: an exit
+code is also what a crash, a loader failure, an unhandled exception or a
+`TerminateProcess` leaves behind, and any of those is a plausible-looking
+32-bit number.
 
 Contract:
 
-|                   |                                                                   |
-| ----------------- | ----------------------------------------------------------------- |
-| exit code         | the address of the requested proc in a 32-bit process             |
-| exit code `0`     | resolution failed — unambiguous, since no proc lives at address 0 |
-| `argv[1]`         | proc to resolve; defaults to `LoadLibraryW`                       |
-| `argv[1] argv[2]` | a DLL path and a proc name — exit code is that export's **RVA**   |
+|                   |                                                                                     |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| `argv[1]`         | proc to resolve; defaults to `LoadLibraryW`                                         |
+| `argv[1] argv[2]` | a DLL path and a proc name — the answer is that export's **RVA**                    |
+| stdout, success   | one line `ok <kind> <hex value>`, `<kind>` being `address` or `rva`                  |
+| stdout, failure   | one line `error <reason>`                                                           |
+| exit code         | `0` with an `ok` line, nonzero otherwise                                            |
+
+The injector accepts an answer only when the probe exited normally with code
+`0` and printed exactly one `ok` line of the kind it asked for. It then checks
+the value against the module it names before any remote thread starts: an
+address must lie inside the child's 32-bit `kernel32` mapping (its module list,
+`EnumProcessModulesEx` with `LIST_MODULES_32BIT`), and an RVA must be below the
+shim image's size. Anything else is a resolution failure (§ "Failure policy").
 
 ## Getting the shim initialised once it is loaded
 

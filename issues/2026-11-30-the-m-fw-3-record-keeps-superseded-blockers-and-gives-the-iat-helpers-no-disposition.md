@@ -1,6 +1,6 @@
-# The M-FW-3 record keeps superseded blockers and gives the IAT helpers no disposition
+# The M-FW-3 record gives the inventoried IAT helpers no disposition
 
-Status: open (awaiting decision for the IAT part). Recorded 2026-11-30 from reading
+Status: open (awaiting decision). Recorded 2026-11-30 from reading
 `docs/mfw3-mcr-migration-blockers.md` and `docs/mfw0-mcr-monkey-patch-inventory.md`
 at nim-stackable-hooks `agents` `6f65725` (identical at `afbdbe8` and on `dev`).
 Kind: stale, and a gap. Severity: low. Source: specification review, 2026-11;
@@ -49,13 +49,19 @@ cover them. `src/stackable_hooks/platform/windows_iat_patcher.nim` exports the
 tracked patch and retroactive-unpatch procedures and also `isUnpatchableForClr`,
 the CLR unpatch set.
 
+The superseded-blocker part of this record is fixed: `0462998` rewrites
+`docs/mfw3-mcr-migration-blockers.md` to state each family's current split
+once, and that text no longer contains the statements quoted above. What
+remains open is the IAT disposition.
+
 ## Expected
 
-The record states the current split of each helper family once: the shared
-mechanism, what MCR keeps, the pass that migrated it, and the runtime evidence
-still owed (already listed under § "Remaining Validation"). Text that a later
-pass superseded is not left reading as current. The IAT helpers get an explicit
-disposition; which one is a decision for the owner (see Decision needed).
+The M-FW-3 record's § "Helper Families" gives the IAT helpers a row and a
+section like every other family, with an explicit disposition. Which
+disposition is a decision for the owner (see Decision needed). Proposed:
+migrate the generic mechanics (walker, tracked patch records, retroactive
+unpatch) to the shared module, as the inventory proposed, and keep the CLR
+unpatch set with MCR.
 
 ## Evidence
 
@@ -112,3 +118,9 @@ Which disposition do the inventoried IAT mechanics (walker, tracked patch
 records, retroactive unpatch) get: migrated to the shared
 `windows_iat_patcher.nim`, or retained by MCR? And does the CLR unpatch set
 belong in the shared module, given the inventory keeps CLR policy with MCR?
+
+Once decided, the edit adds the IAT row and section to
+`docs/mfw3-mcr-migration-blockers.md`; if the answer is to migrate, the
+migration and the move of the CLR unpatch set out of
+`src/stackable_hooks/platform/windows_iat_patcher.nim` are the remaining work,
+and this record stays open for them.

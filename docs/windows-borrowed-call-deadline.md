@@ -225,7 +225,7 @@ are already restored) and the caller owes no resume (the thread is already
 running). Once detach has returned `doDetached`, the child reaches its real
 entry point **whether or not the injector is still alive** — nothing the
 injector does afterwards is required, so a dead or absent injector cannot
-strand it on the self-jump. See the stranding note under "Relation to the stranding record".
+strand it on the self-jump. See "Who owns a parked or borrowed child".
 
 ## Rules (unchanged where not noted)
 
@@ -378,31 +378,31 @@ this path does not arise; it is defined and tested for consumers that choose it.
    frozen, and leaves the handle live: `terminateBorrowedChild` still ends the
    child with `InjectionAbandonedExitCode`.
 
-## Relation to the stranding record
+## Who owns a parked or borrowed child
 
-`issues/.../windows-entry-park-strands-a-spinning-child-when-the-injector-dies`
-(moved to reprobuild-pm, still open) records a child left spinning on the
-`EB FE` for an hour after its injector (a monitored `gcc.exe`) died. The child
-was running, not suspended, so the injector died while the thread was free to
-reach the self-jump: during the park or during a borrow, both of which end on
-`EB FE` and both of which need a live injector to restore the bytes. That is
-not a borrowed-call timeout, and this redesign neither fixes it nor makes it
-worse:
+A child parked at its entry point, or held in a borrowed call, ends on `EB FE`
+and needs a live injector to restore its entry bytes. An injector that dies in
+that window must not leave the child spinning there, holding every handle it
+inherited.
 
-- The new lent-out state holds the thread **suspended**, not spinning. The
-  entry points apply their policy in the same call that saw the timeout, so the
-  window in which an injector's death leaves a lent-out child behind is as
-  short as the old terminate's was. A caller that holds a `TimedOutBorrow` for
-  longer (to decide, or to `keepWaitingForBorrow`) widens it, and a dying
-  injector then leaves a frozen child rather than a spinning one; either still
-  holds its inherited handles.
+- The injector owns a parked or borrowed child for exactly the window in which
+  its entry bytes are not the image's own. Before it resumes the child into the
+  park, it assigns the child to a park job of its own with
+  `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, and it holds the only handle to that
+  job. Once the entry bytes are restored (`releaseEntryPark`,
+  `detachBorrowedChild`), it clears the limit, and the child lives on as any
+  other member of the tree. An injector that dies inside the window closes the
+  job's last handle, and the child ends with it instead of spinning on `EB FE`.
+- The lent-out state holds the thread **suspended**, not spinning. The entry
+  points apply their policy in the same call that saw the timeout. A caller
+  that holds a `TimedOutBorrow` for longer (to decide, or to
+  `keepWaitingForBorrow`) keeps the child in the window, and the park job
+  still ends it if the injector dies.
 - `keepWaitingForBorrow` runs the call back to the self-jump, exactly as a
-  borrow does, so an injector that dies during it strands the child exactly as
-  the record describes, no more.
-- `detachBorrowedChild` is the one path that leaves no self-jump behind: it
-  restores the entry bytes before it releases the thread, so once it has
-  returned `doDetached` the child runs its own code with or without its
-  injector.
-- `runWithMonitorShim`'s `job` does not own the stranded child: a job counts
-  the tree's members and outlives the intermediate injector (`gcc.exe` here),
-  it does not kill a child when that injector dies. The record stays open.
+  borrow does, and stays inside the window.
+- `detachBorrowedChild` restores the entry bytes before it releases the
+  thread, so once it has returned `doDetached` the child runs its own code with
+  or without its injector.
+- `runWithMonitorShim`'s `job` counts the tree's members and outlives an
+  intermediate injector; it does not kill a member when that injector dies.
+  Only the park job does, and only inside the window.

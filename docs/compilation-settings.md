@@ -44,10 +44,25 @@ no thread-local at all is safe.
 
 **The safe primitive:** `pthread_getspecific`/`pthread_setspecific` (macOS/POSIX)
 and `TlsGetValue`/`TlsSetValue` (Windows) read/write a slot in the thread's
-**inline** TSD/TEB array — no malloc, no lock, async-signal-safe. Use
-`stackable_hooks/safe_tls` (a `pthread_key`-backed word) when a hook that can run
-in a hostile context needs per-thread state. Create the key once at constructor
-time. `reentrancy.nim` uses the Windows `TlsAlloc` form of the same idea.
+**inline** TSD/TEB array — no malloc, no lock. That holds only for a key whose
+slot is inline:
+
+- macOS keeps every key's slot in the thread's TSD array.
+- glibc keeps the first `PTHREAD_KEY_2NDLEVEL_SIZE` (32) keys in the thread
+  descriptor. For a higher key, a thread's first `pthread_setspecific` `calloc`s
+  a second-level block with the process's allocator.
+- Windows keeps the first `TLS_MINIMUM_AVAILABLE` (64) `TlsAlloc` indexes in the
+  TEB; a higher index lives in an expansion block allocated on first use.
+
+POSIX does not list `pthread_setspecific` as async-signal-safe; on an inline slot
+it is a plain store, which is what makes it usable from a signal handler.
+
+Use `stackable_hooks/safe_tls` (a `pthread_key`-backed word) when a hook that can
+run in a hostile context needs per-thread state. Create the key once at
+constructor time. `safe_tls` accepts only an inline key: a key creation that
+returns a key beyond the inline range on the running libc or OS fails, and
+`isValid` reports it, so a hook never relies on an allocating slot.
+`reentrancy.nim` uses the Windows `TlsAlloc` form of the same idea.
 
 Note that `--tlsEmulation:on|off` does **not** save you on macOS: emulated TLS is a
 function call that lazily `malloc`s, and native macOS TLS is a TLV that _also_

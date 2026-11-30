@@ -182,6 +182,11 @@ const testCorpus*: seq[TestEntry] = @[
     why: "Portable hostile-context-safe TLS behaviour, no OS gate."),
   TestEntry(stem: "test_smoke", targets: AllHostTargets,
     why: "Portable umbrella-import smoke test."),
+  TestEntry(stem: "test_sip_check_frees_only_its_own_memory",
+    targets: AllHostTargets,
+    why: "Self-gating `when defined(posix)` with a no-op arm: builds a real " &
+         "program whose every free is checked and runs the SIP-replacement " &
+         "check in it, on Linux and macOS."),
   TestEntry(stem: "test_windows_env_block", targets: AllHostTargets,
     why: "stackable_hooks/windows_env_block is deliberately NOT " &
          "`when defined(windows)`-gated -- the lpEnvironment encoding is " &

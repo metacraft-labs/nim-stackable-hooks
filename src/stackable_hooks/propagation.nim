@@ -187,6 +187,25 @@ const StackableHooksBuiltToolsDir* {.strdefine.} =
   ## Distribution-provided non-SIP tools retained in the binary's closure.
   ## An explicit empty strdefine disables this fallback for negative controls.
 
+when defined(posix):
+  proc c_realpath(path, resolved: cstring): cstring
+    {.importc: "realpath", header: "<stdlib.h>", raises: [].}
+
+  proc canonicalPathOwned(path: string): string {.raises: [OSError].} =
+    ## `expandFilename` for code that runs inside an injected shim: realpath(3)
+    ## writes into a buffer this module allocated, so the result is never
+    ## memory the C library allocated. A shim may compile this module with
+    ## every `free` routed to its own heap (io-mon's macOS shim does, so that
+    ## no hook allocates from libmalloc), and such a heap stops the process on
+    ## a pointer it did not hand out; `expandFilename` frees the result of
+    ## `realpath(path, NULL)`, which libc allocated.
+    const PathBytes = 4096 # PATH_MAX on Linux; Darwin's is 1024
+    var buffer = newString(PathBytes)
+    if c_realpath(cstring(path), cstring(buffer)) == nil:
+      raiseOSError(osLastError(), path)
+    buffer.setLen(len(cstring(buffer)))
+    buffer
+
 proc isValidSipReplacement*(candidate: string): bool =
   ## Checking the lexical path alone would accept a symlink back to /bin/sh,
   ## which still strips injection. Check its canonical executable identity.
@@ -219,7 +238,9 @@ proc isValidSipReplacement*(candidate: string): bool =
           let link = expandSymlink(resolved)
           remaining = link.split('/') & remaining
           resolved = if link.isAbsolute: "/" else: resolved.parentDir
-    let target = expandFilename(candidate)
+    let target =
+      when defined(posix): canonicalPathOwned(candidate)
+      else: expandFilename(candidate)
     if isSipProtected(target):
       return false
     let permissions = getFilePermissions(target)

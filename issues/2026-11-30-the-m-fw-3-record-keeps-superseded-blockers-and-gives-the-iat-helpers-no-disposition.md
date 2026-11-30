@@ -1,6 +1,6 @@
 # The M-FW-3 record keeps superseded blockers and gives the IAT helpers no disposition
 
-Status: provisional. Recorded 2026-11-30 from reading
+Status: open (awaiting decision for the IAT part). Recorded 2026-11-30 from reading
 `docs/mfw3-mcr-migration-blockers.md` and `docs/mfw0-mcr-monkey-patch-inventory.md`
 at nim-stackable-hooks `agents` `6f65725` (identical at `afbdbe8` and on `dev`).
 Kind: stale, and a gap. Severity: low. Source: specification review, 2026-11;
@@ -60,7 +60,7 @@ disposition; which one is a decision for the owner (see Decision needed).
 ## Evidence
 
 Inferred from reading, then demonstrated by a search over the documents (see
-Confirmation). An independent reader upheld the claim, added the empty
+Confirmation); nothing was built or run. An independent reader upheld the claim, added the empty
 "Missing stackable-hooks APIs:" heading, and noted that § "Remaining
 Validation" already lists the outstanding runtime tests, which narrows the
 reviewer's trigger ("overlooking genuinely outstanding runtime tests") to a
@@ -73,9 +73,38 @@ branches for "mfw3", "migration-blockers" and "M-FW-3".
 
 ## Confirmation
 
-Not yet confirmed. A search over the document shows the final status and the
-superseded "still" statements side by side; a search for "iat" in the M-FW-3
-record shows it never names the IAT helpers.
+Confirmed 2026-11-30 by a search over the documents at `agents` `6f65725`
+(Linux, GNU grep). The final status and the superseded statements stand side by
+side, and the M-FW-3 record never names the IAT helpers:
+
+```text
+$ grep -n -E 'DONE|still open|still blocked|still not behavior-preserving|remains blocked|remains partial|Still missing|Still not addressed|still need' docs/mfw3-mcr-migration-blockers.md
+3:Status: DONE after final parent-level review on 2026-06-30. The original
+20:bookkeeping. M-FW-3 remains blocked on the other helper families listed below.
+57:still open because the Linux helper families below have not yet been migrated
+95:helper families below still need explicit MCR-side migration work to avoid
+126:  but still need migration design once the low-level helpers are consumed;
+149:Still not addressed by M-FW-3B:
+160:original-call trampoline primitives. MCR migration is still blocked because the
+202:Still missing after M-FW-3D:
+239:Still missing after M-FW-3E:
+256:after independent review; parent M-FW-3 remains partial until POSIX atomic/JIT
+453:M-FW-3 is DONE after final parent-level review. The first parent migration pass
+$ grep -c -i 'iat' docs/mfw3-mcr-migration-blockers.md
+0
+$ grep -n -i 'iat' docs/mfw0-mcr-monkey-patch-inventory.md
+180:### Windows Inline and IAT Helpers
+187:- Already partly extracted in `nim-stackable-hooks/src/stackable_hooks/platform/windows_iat_patcher.nim`
+194:  allocator, inline install/uninstall API, transaction API, and IAT walker.
+197:- Preserve tracked IAT patch records and retroactive unpatch as generic
+207:- CLR-specific policy deciding when to retroactively unpatch IAT entries, beyond
+215:- MCR: continue composing inline/IAT primitives into NT-detour, loader-detour,
+277:- [x] Windows inline/IAT coverage includes the already extracted helpers plus
+```
+
+(The `iat` search of the inventory also matched line 88, "immediate", which is
+not about IAT and is left out above.) The text defect needs no test. The IAT
+disposition waits for the decision below.
 
 ## Decision needed
 

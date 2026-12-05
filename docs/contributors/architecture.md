@@ -10,6 +10,31 @@ The framework consists of three main parts:
 2. **Reentrancy Guard** (`reentrancy.nim`): Prevents recursive hook loops on the same thread using a per-thread depth guard.
 3. **Auto-Propagation** (`propagation.nim` and `propagation_windows.nim`): Handles propagating loaded shim DLLs/libraries to child processes spawned by the host.
 
+## Cross-image cooperation ☐ Planned
+
+Gap: [issues/2026-12-05-separately-built-shims-do-not-share-a-hook-chain.md](../../issues/2026-12-05-separately-built-shims-do-not-share-a-hook-chain.md).
+
+Shims built separately on this framework and loaded into one process share one hook chain
+per target function. Each hook is one step of that chain: it calls the next step with
+`callNext`, and the last step is the original function. Steps are ordered by priority,
+whichever image registered them.
+
+- **Installing.** The first shim to hook a target installs the patch. Every later shim joins
+  that target's chain at its priority and installs no patch of its own.
+- **`callReal`** reaches the original function, whichever image installed the patch.
+- **Removing.** Removing a hook unlinks its own step and nothing else. The steps before it
+  now call the step after it, and every other hook keeps running. Hooks leave in any order,
+  whichever image installed the patch. The patch is removed only when the last hook leaves,
+  and only then are the original bytes restored.
+- **Unloading.** An image is unloaded only after its hooks have left the chain and no thread
+  is executing any of its hook bodies.
+- **Registry.** The chain is published through a process-wide registry whose ABI is
+  versioned. A shim that finds an incompatible registry version does not install, and says
+  so.
+
+Hooks registered through one registry follow the same rules: removing one unlinks only its
+step.
+
 ## Codebase Layout
 
 ```

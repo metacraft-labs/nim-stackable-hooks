@@ -4,6 +4,8 @@
 
 As an alternative to traditional, isolated platform-specific hooking libraries, `nim-stackable-hooks` is built with a primary motivation to enable hooks developed by different software teams to interoperate seamlessly. As long as shim libraries are based on the stackable hooks framework, their hooks can run concurrently, cooperate, and cleanly chain execution without conflicting or clobbering each other.
 
+Chaining across separately built shims is planned: see [Cross-image cooperation](docs/contributors/architecture.md#cross-image-cooperation--planned). Today hooks chain within one registry.
+
 ## Key Features
 
 - **Priority-Ordered Hook Chains**: Register multiple hooks for a target function, with execution ordered by priority using `callNext` and `callReal`.

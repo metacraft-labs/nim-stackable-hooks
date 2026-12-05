@@ -51,6 +51,9 @@ slot is inline:
 - glibc keeps the first `PTHREAD_KEY_2NDLEVEL_SIZE` (32) keys in the thread
   descriptor. For a higher key, a thread's first `pthread_setspecific` `calloc`s
   a second-level block with the process's allocator.
+- musl keeps every key's slot in an array allocated with the thread.
+- FreeBSD's libthr `calloc`s a thread's whole key array on that thread's first
+  `pthread_setspecific` of any key, so no key is inline there.
 - Windows keeps the first `TLS_MINIMUM_AVAILABLE` (64) `TlsAlloc` indexes in the
   TEB; a higher index lives in an expansion block allocated on first use.
 

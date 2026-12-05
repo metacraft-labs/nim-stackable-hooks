@@ -18,12 +18,10 @@
 ## interpose hook: touching a `_Thread_local(initial-exec)` counter crashes
 ## `rustc` 6/6; the identical hook using the accessors below is safe 0/6.
 ##
-## The safe primitive. `pthread_getspecific` / `pthread_setspecific` read and
-## write a slot in the pthread struct's **inline**, thread-creation-time TSD
-## array: no malloc, no lock, async-signal-safe. (Windows `TlsGetValue` /
-## `TlsSetValue` over a `TlsAlloc` slot has the same inline-TEB property — see
-## `reentrancy.nim`.) So a `pthread_key`-backed word is safe in every context
-## above.
+## The safe primitive. `pthread_getspecific` / `pthread_setspecific` (Windows:
+## `TlsGetValue` / `TlsSetValue` over a `TlsAlloc` slot) on an inline key. Which
+## keys are inline on each platform, and what key creation does with one that
+## is not, is stated in `docs/compilation-settings.md`, "The safe primitive".
 ##
 ## Two rules for using this safely from a hostile context:
 ##   1. Create the key ONCE, at shim-constructor time, on the main thread
@@ -47,11 +45,10 @@
 
 /* A hostile-context-safe per-thread word. The key is created ONCE at
  * construction (main thread); the get/set accessors read/write the calling
- * thread's INLINE TSD/TEB slot with no malloc, no lock — safe from inside
- * libmalloc and signal handlers. Windows: TlsAlloc + TlsGetValue/TlsSetValue
- * (inline TEB TlsSlots — see reentrancy.nim's MW17 note on why not
- * __declspec(thread)). POSIX: pthread_getspecific/setspecific (inline pthread
- * TSD array). NOTE: `size_t` is used throughout so a pointer-sized value is not
+ * thread's slot for an inline key (docs/compilation-settings.md, "The safe
+ * primitive"). Windows: TlsAlloc + TlsGetValue/TlsSetValue (see
+ * reentrancy.nim's MW17 note on why not __declspec(thread)). POSIX:
+ * pthread_getspecific/setspecific. NOTE: `size_t` is used throughout so a pointer-sized value is not
  * truncated on LLP64 (Win64), where `unsigned long` is 32-bit. */
 #if defined(_WIN32)
 #  include <windows.h>

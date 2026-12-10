@@ -14,6 +14,10 @@
   `set` does nothing, so it cannot alias a key created later. `isValid` used
   to test for key 0, which is a real key on glibc and Windows.
   `tests/test_safe_tls_inline_key_range.nim` covers glibc and musl.
+  **Behaviour change for adopters:** code that never checked `isValid` now
+  gets `get == 0` and a `set` that does nothing when the key is refused, so a
+  reentrancy guard built on such a `SafeTls` never engages. Check `isValid`
+  after `stackableSafeTlsCreate` and fall back explicitly.
 - **`runWithMonitorShim` never injects a root of another machine.** An x64
   process on a Windows on Arm host that started a native ARM64 root called
   `CreateRemoteThread` with its own x64 `LoadLibraryW` address, got

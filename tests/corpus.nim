@@ -124,6 +124,8 @@ const testCorpus*: seq[TestEntry] = @[
          "host-independent."),
   TestEntry(stem: "test_hook_registry_priority_order", targets: AllHostTargets,
     why: "Portable framework primitive, no OS gate in the file."),
+  TestEntry(stem: "test_hook_registry_dispatch", targets: AllHostTargets,
+    why: "Portable framework primitive, no OS gate in the file."),
   TestEntry(stem: "test_linux_raw_syscalls", targets: AllHostTargets,
     why: "Self-gating: its `platform support is explicit` case has " &
          "`when linux/amd64` / `else` arms, so it asserts the " &

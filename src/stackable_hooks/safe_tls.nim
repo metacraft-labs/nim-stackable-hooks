@@ -55,6 +55,12 @@
 static int stackable_safe_tls_create(size_t *out_key) {
   DWORD idx = TlsAlloc();
   if (idx == TLS_OUT_OF_INDEXES) return 1;
+  /* Only the first TLS_MINIMUM_AVAILABLE (64) indexes live in the TEB; a
+   * higher one is in an expansion block allocated on first use. */
+  if (idx >= TLS_MINIMUM_AVAILABLE) {
+    (void)TlsFree(idx);
+    return 1;
+  }
   *out_key = (size_t)idx;
   return 0;
 }
@@ -66,10 +72,32 @@ static void stackable_safe_tls_set(size_t key, size_t value) {
 }
 #else
 #  include <pthread.h>
+/* Whether a key's per-thread slot is inline on the running libc (see
+ * docs/compilation-settings.md, "The safe primitive"). */
+static int stackable_safe_tls_key_is_inline(pthread_key_t k) {
+#  if defined(__FreeBSD__)
+  /* libthr callocs a thread's whole key array on its first set of any key. */
+  (void)k;
+  return 0;
+#  elif defined(__GLIBC__)
+  /* Only the first PTHREAD_KEY_2NDLEVEL_SIZE (32) keys live in the thread
+   * descriptor; a higher key's first set callocs a second-level block. */
+  return (size_t)k < 32;
+#  else
+  /* macOS: every key is in the thread's TSD array. musl: every key's slot is
+   * in an array allocated with the thread. */
+  (void)k;
+  return 1;
+#  endif
+}
 static int stackable_safe_tls_create(size_t *out_key) {
   pthread_key_t k;
   int rc = pthread_key_create(&k, (void (*)(void *))0);
   if (rc != 0) return rc;
+  if (!stackable_safe_tls_key_is_inline(k)) {
+    (void)pthread_key_delete(k);
+    return 1;
+  }
   *out_key = (size_t)k;
   return 0;
 }
@@ -88,6 +116,7 @@ type
     ## or a TlsAlloc slot (Windows). Value-typed and cheap to copy; the identity
     ## is the underlying key.
     key: csize_t
+    valid: bool
 
 proc stackableSafeTlsCreateImpl(outKey: ptr csize_t): cint
   {.importc: "stackable_safe_tls_create", nodecl.}
@@ -99,18 +128,25 @@ proc stackableSafeTlsSetImpl(key: csize_t; value: csize_t)
 proc stackableSafeTlsCreate*(): SafeTls =
   ## Allocate a hostile-context-safe thread-local word. Call ONCE, from the shim
   ## constructor, on the main thread — NEVER lazily from a hook (key creation is
-  ## not itself hostile-context-safe). Raises `OSError`-free: on the (effectively
-  ## impossible for a shim: PTHREAD_KEYS_MAX / TLS_OUT_OF_INDEXES exhaustion)
-  ## failure it returns a key of 0, which the accessors treat as an ordinary — if
-  ## shared — slot; callers that need to detect this can check `isValid`.
+  ## not itself hostile-context-safe). Raises `OSError`-free.
+  ##
+  ## Only a key whose slot is inline on the running libc or OS is kept (glibc:
+  ## keys below 32; Windows: indexes below 64; FreeBSD: none; macOS and musl:
+  ## all — see docs/compilation-settings.md, "The safe primitive"). A key outside
+  ## that range would make a thread's first `set` allocate, so it is deleted
+  ## again and the result is invalid, as it is when key creation itself fails
+  ## (PTHREAD_KEYS_MAX / TLS_OUT_OF_INDEXES). Check `isValid`: an invalid
+  ## `SafeTls` owns no key, reads 0 and ignores writes.
   var k: csize_t = 0
-  discard stackableSafeTlsCreateImpl(addr k)
-  SafeTls(key: k)
+  if stackableSafeTlsCreateImpl(addr k) == 0:
+    SafeTls(key: k, valid: true)
+  else:
+    SafeTls(key: 0, valid: false)
 
 proc isValid*(t: SafeTls): bool {.inline.} =
-  ## False only if key creation failed (PTHREAD_KEYS_MAX / TLS_OUT_OF_INDEXES).
-  ## Normally true.
-  t.key != 0
+  ## False if key creation failed or returned a key outside the inline range
+  ## (see `stackableSafeTlsCreate`). Normally true.
+  t.valid
 
 proc get*(t: SafeTls): uint =
   ## Read this thread's word (0 until first `set` on the thread). Safe from a
@@ -123,10 +159,13 @@ proc get*(t: SafeTls): uint =
   ## should instead inline the two-line `pthread_getspecific` / `TlsGetValue`
   ## pattern directly (see the `{.emit.}` above) — the same primitive, no cross-TU
   ## call.
+  if not t.valid: return 0
   uint(stackableSafeTlsGetImpl(t.key))
 
 proc set*(t: SafeTls; value: uint) =
-  ## Write this thread's word. Same hostile-context caveat as `get`.
-  stackableSafeTlsSetImpl(t.key, csize_t(value))
+  ## Write this thread's word. Same hostile-context caveat as `get`. A no-op on
+  ## an invalid `SafeTls`, which owns no key.
+  if t.valid:
+    stackableSafeTlsSetImpl(t.key, csize_t(value))
 
 {.pop.}

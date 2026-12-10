@@ -303,6 +303,10 @@ const testCorpus*: seq[TestEntry] = @[
     why: "Opens with `when not defined(linux): {.error.}` and imports " &
          "stackable_hooks/platform/linux_preload, which is itself " &
          "`{.error.}`-guarded off Linux. Linux-only by construction."),
+  TestEntry(stem: "test_safe_tls_inline_key_range", targets: LinuxOnlyTargets,
+    why: "Opens with `when not defined(linux): {.error.}`: it takes real " &
+         "glibc/musl pthread keys to put the next key past glibc's inline " &
+         "range. The other platforms' limits are compile-checked only."),
   TestEntry(stem: "test_propagation_windows_remote_buffer_lifetime",
     targets: WindowsOnlyTargets,
     why: "Its `when not defined(windows): quit(0)` guard is DEAD CODE: " &

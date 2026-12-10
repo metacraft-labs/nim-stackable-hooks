@@ -180,6 +180,9 @@ const testCorpus*: seq[TestEntry] = @[
   TestEntry(stem: "test_reentrancy_guard_prevents_recursion",
     targets: AllHostTargets,
     why: "Portable reentrancy-guard behaviour, no OS gate."),
+  TestEntry(stem: "test_reentrancy_depth_trace", targets: AllHostTargets,
+    why: "Portable reentrancy and ancestor-name-stack behaviour through " &
+         "the public API, no OS gate."),
   TestEntry(stem: "test_safe_tls", targets: AllHostTargets,
     why: "Portable hostile-context-safe TLS behaviour, no OS gate."),
   TestEntry(stem: "test_smoke", targets: AllHostTargets,

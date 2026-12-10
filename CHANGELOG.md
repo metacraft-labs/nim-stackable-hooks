@@ -4,6 +4,16 @@
 
 ### Fixed
 
+- **`stackableSafeTlsCreate` keeps only an inline key.** It kept whatever key
+  `pthread_key_create` / `TlsAlloc` returned, so with 32 glibc keys already
+  taken it handed out a key whose first `set` on a thread `calloc`s a
+  second-level block, the allocation `safe_tls` exists to avoid. It now
+  deletes a key outside the inline range (glibc: 32 and up; Windows: 64 and
+  up; FreeBSD: every key; musl and macOS: none) and returns a `SafeTls` whose
+  `isValid` is false. An invalid `SafeTls` owns no key: `get` reads 0 and
+  `set` does nothing, so it cannot alias a key created later. `isValid` used
+  to test for key 0, which is a real key on glibc and Windows.
+  `tests/test_safe_tls_inline_key_range.nim` covers glibc and musl.
 - **`runWithMonitorShim` never injects a root of another machine.** An x64
   process on a Windows on Arm host that started a native ARM64 root called
   `CreateRemoteThread` with its own x64 `LoadLibraryW` address, got

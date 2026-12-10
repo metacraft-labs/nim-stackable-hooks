@@ -158,6 +158,10 @@ const testCorpus*: seq[TestEntry] = @[
          "`else: static: doAssert not defined(macosx)` arm."),
   TestEntry(stem: "test_per_library_enable_disable", targets: AllHostTargets,
     why: "Portable propagation-registry behaviour, no OS gate."),
+  TestEntry(stem: "test_propagation_env_helpers", targets: AllHostTargets,
+    why: "Portable: the env-var and SIP path helpers are pure string " &
+         "functions on every host; the cases that copy or resolve a real " &
+         "binary are gated `when defined(posix)` inside the file."),
   TestEntry(stem: "test_propagation_registry_concurrent",
     targets: AllHostTargets,
     why: "Portable propagation-registry behaviour under threads."),

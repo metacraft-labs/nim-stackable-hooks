@@ -299,6 +299,10 @@ const testCorpus*: seq[TestEntry] = @[
          "stackable_hooks/platform/linux_image_code_ranges, which is itself " &
          "`{.error.}`-guarded off Linux. Its live arm links a C library " &
          "with `-z noseparate-code` through the lane's compiler."),
+  TestEntry(stem: "test_linux_foreign_caller_refused", targets: LinuxOnlyTargets,
+    why: "Opens with `when not defined(linux): {.error.}` and builds a " &
+         "consumer library on stackable_hooks/platform/linux_preload, " &
+         "which is itself `{.error.}`-guarded off Linux."),
   TestEntry(stem: "test_linux_preload_helpers", targets: LinuxOnlyTargets,
     why: "Opens with `when not defined(linux): {.error.}` and imports " &
          "stackable_hooks/platform/linux_preload, which is itself " &

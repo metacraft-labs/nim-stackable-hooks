@@ -4,6 +4,20 @@
 
 ### Fixed
 
+- **The Linux hook-depth guard and patch bookkeeping accept only their own
+  image as caller.** `stackable_linux_preload_enter_hook`,
+  `stackable_linux_patch_registry_reset` / `_record`,
+  `stackable_linux_restore_absolute_jump`,
+  `stackable_linux_restore_int3_syscall` and
+  `stackable_linux_install_sigtrap_handler` / `_uninstall_sigtrap_handler`
+  check that their caller lies in the executable segments of the image they
+  are linked into. A call from anywhere else does nothing (an error code
+  where the function returns one) and calls the consumer's optional
+  `stackable_linux_on_foreign_call`, so a monitor can record it. The checked
+  functions are not inlined; a consumer that calls one in tail position
+  should build without sibling calls (`-fno-optimize-sibling-calls`).
+  `tests/test_linux_foreign_caller_refused.nim` covers it.
+
 - **`stackableSafeTlsCreate` keeps only an inline key.** It kept whatever key
   `pthread_key_create` / `TlsAlloc` returned, so with 32 glibc keys already
   taken it handed out a key whose first `set` on a thread `calloc`s a

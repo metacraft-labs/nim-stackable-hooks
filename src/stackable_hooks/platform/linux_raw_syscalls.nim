@@ -472,6 +472,64 @@ when defined(linux) and defined(amd64):
 #include <errno.h>
 #include <dlfcn.h>
 #include <link.h>
+
+/* OWN-IMAGE CALLERS ONLY. The functions below that change hook dispatch or
+ * the code patches are reachable as code in every process the image is
+ * loaded into. Each one checks that its caller lies in this image's own
+ * executable segments (found when the image is loaded); a call from anywhere
+ * else does nothing, and the consumer is told through the optional
+ * `stackable_linux_on_foreign_call`, which it may define (a monitor records
+ * the attempt). The check reads the return address: the checked functions
+ * are never inlined, and a consumer that calls one in tail position should
+ * build without sibling calls. */
+static uintptr_t stackable_linux_raw_own_lo = 0, stackable_linux_raw_own_hi = 0;
+static int stackable_linux_raw_own_known = 0;
+static int stackable_linux_raw_own_cb(struct dl_phdr_info *info, size_t size, void *data) {
+  (void)size;
+  uintptr_t self = (uintptr_t)data;
+  int mine = 0;
+  for (int i = 0; i < info->dlpi_phnum; ++i) {
+    const ElfW(Phdr) *ph = &info->dlpi_phdr[i];
+    if (ph->p_type != PT_LOAD) continue;
+    uintptr_t lo = (uintptr_t)info->dlpi_addr + ph->p_vaddr;
+    if (self >= lo && self < lo + ph->p_memsz) mine = 1;
+  }
+  if (!mine) return 0;
+  uintptr_t lo_all = UINTPTR_MAX, hi_all = 0;
+  for (int i = 0; i < info->dlpi_phnum; ++i) {
+    const ElfW(Phdr) *ph = &info->dlpi_phdr[i];
+    if (ph->p_type != PT_LOAD || !(ph->p_flags & PF_X)) continue;
+    uintptr_t lo = (uintptr_t)info->dlpi_addr + ph->p_vaddr;
+    if (lo < lo_all) lo_all = lo;
+    if (lo + ph->p_memsz > hi_all) hi_all = lo + ph->p_memsz;
+  }
+  if (hi_all > lo_all) {
+    stackable_linux_raw_own_lo = lo_all;
+    stackable_linux_raw_own_hi = hi_all;
+    __atomic_store_n(&stackable_linux_raw_own_known, 1, __ATOMIC_RELEASE);
+  }
+  return 1;
+}
+static void stackable_linux_raw_own_find(void) {
+  if (__atomic_load_n(&stackable_linux_raw_own_known, __ATOMIC_ACQUIRE)) return;
+  dl_iterate_phdr(stackable_linux_raw_own_cb, (void *)(uintptr_t)&stackable_linux_raw_own_find);
+}
+__attribute__((constructor(101))) static void stackable_linux_raw_own_ctor(void) {
+  stackable_linux_raw_own_find();
+}
+extern void stackable_linux_on_foreign_call(void) __attribute__((weak));
+__attribute__((noinline)) static int stackable_linux_raw_own_caller(const void *ra) {
+  if (!__atomic_load_n(&stackable_linux_raw_own_known, __ATOMIC_ACQUIRE)) stackable_linux_raw_own_find();
+  if (!__atomic_load_n(&stackable_linux_raw_own_known, __ATOMIC_ACQUIRE)) return 1;
+  uintptr_t a = (uintptr_t)ra;
+  if (a >= stackable_linux_raw_own_lo && a < stackable_linux_raw_own_hi) return 1;
+  if (stackable_linux_on_foreign_call != NULL) stackable_linux_on_foreign_call();
+  return 0;
+}
+#define STACKABLE_LINUX_RAW_OWN_CALLER_ONLY(...) do { \
+  if (!stackable_linux_raw_own_caller(__builtin_return_address(0))) return __VA_ARGS__; \
+} while (0)
+
 #include <string.h>
 #include <unistd.h>
 #include <sys/mman.h>
@@ -997,8 +1055,8 @@ int stackable_linux_patch_int3_syscall_tx_fixed_page(
       target, page_size, out);
 }
 
-int stackable_linux_restore_int3_syscall(
-    void *target, unsigned char original_first_byte, int *out_errno) {
+__attribute__((noinline)) int stackable_linux_restore_int3_syscall(
+    void *target, unsigned char original_first_byte, int *out_errno) { STACKABLE_LINUX_RAW_OWN_CALLER_ONLY(STACKABLE_LINUX_PATCH_INVALID_ARGUMENT);
   if (out_errno) *out_errno = 0;
   if (target == NULL) return STACKABLE_LINUX_PATCH_INVALID_ARGUMENT;
 
@@ -1408,9 +1466,9 @@ int stackable_linux_patch_absolute_jump(void *target, void *replacement,
   return rc;
 }
 
-int stackable_linux_restore_absolute_jump(void *target,
+__attribute__((noinline)) int stackable_linux_restore_absolute_jump(void *target,
                                           unsigned char *saved14,
-                                          int *out_errno) {
+                                          int *out_errno) { STACKABLE_LINUX_RAW_OWN_CALLER_ONLY(3);
   if (out_errno) *out_errno = 0;
   if (target == NULL || saved14 == NULL) return 3;
 
@@ -1881,7 +1939,7 @@ int stackable_linux_vdso_patch_symbol_tx(
 static unsigned long stackable_linux_patch_registry[STACKABLE_LINUX_PATCH_REGISTRY_CAP];
 static int stackable_linux_patch_registry_count = 0;
 
-void stackable_linux_patch_registry_reset(void) {
+__attribute__((noinline)) void stackable_linux_patch_registry_reset(void) { STACKABLE_LINUX_RAW_OWN_CALLER_ONLY();
   stackable_linux_patch_registry_count = 0;
   memset(stackable_linux_patch_registry, 0, sizeof(stackable_linux_patch_registry));
 }
@@ -1893,7 +1951,7 @@ int stackable_linux_patch_registry_contains(unsigned long addr) {
   return 0;
 }
 
-int stackable_linux_patch_registry_record(unsigned long addr) {
+__attribute__((noinline)) int stackable_linux_patch_registry_record(unsigned long addr) { STACKABLE_LINUX_RAW_OWN_CALLER_ONLY(-1);
   if (addr == 0) return 0;
   if (stackable_linux_patch_registry_contains(addr)) return 1;
   if (stackable_linux_patch_registry_count >= STACKABLE_LINUX_PATCH_REGISTRY_CAP) {
@@ -1950,7 +2008,7 @@ long stackable_linux_replay_syscall_regs(
 static struct sigaction stackable_linux_old_sigtrap_action;
 static int stackable_linux_sigtrap_installed = 0;
 
-int stackable_linux_install_sigtrap_handler(void *handler, int extra_flags) {
+__attribute__((noinline)) int stackable_linux_install_sigtrap_handler(void *handler, int extra_flags) { STACKABLE_LINUX_RAW_OWN_CALLER_ONLY(STACKABLE_LINUX_PATCH_INVALID_ARGUMENT);
   if (handler == NULL) return STACKABLE_LINUX_PATCH_INVALID_ARGUMENT;
   if (stackable_linux_sigtrap_installed) return STACKABLE_LINUX_PATCH_ALREADY_PATCHED;
   struct sigaction sa;
@@ -1965,7 +2023,7 @@ int stackable_linux_install_sigtrap_handler(void *handler, int extra_flags) {
   return STACKABLE_LINUX_PATCH_OK;
 }
 
-int stackable_linux_uninstall_sigtrap_handler(void) {
+__attribute__((noinline)) int stackable_linux_uninstall_sigtrap_handler(void) { STACKABLE_LINUX_RAW_OWN_CALLER_ONLY(STACKABLE_LINUX_PATCH_INVALID_ARGUMENT);
   if (!stackable_linux_sigtrap_installed) {
     return STACKABLE_LINUX_PATCH_INVALID_ARGUMENT;
   }
@@ -2632,6 +2690,64 @@ elif defined(linux) and defined(arm):
 #include <ucontext.h>
 #include <dlfcn.h>
 #include <link.h>
+
+/* OWN-IMAGE CALLERS ONLY. The functions below that change hook dispatch or
+ * the code patches are reachable as code in every process the image is
+ * loaded into. Each one checks that its caller lies in this image's own
+ * executable segments (found when the image is loaded); a call from anywhere
+ * else does nothing, and the consumer is told through the optional
+ * `stackable_linux_on_foreign_call`, which it may define (a monitor records
+ * the attempt). The check reads the return address: the checked functions
+ * are never inlined, and a consumer that calls one in tail position should
+ * build without sibling calls. */
+static uintptr_t stackable_linux_raw_own_lo = 0, stackable_linux_raw_own_hi = 0;
+static int stackable_linux_raw_own_known = 0;
+static int stackable_linux_raw_own_cb(struct dl_phdr_info *info, size_t size, void *data) {
+  (void)size;
+  uintptr_t self = (uintptr_t)data;
+  int mine = 0;
+  for (int i = 0; i < info->dlpi_phnum; ++i) {
+    const ElfW(Phdr) *ph = &info->dlpi_phdr[i];
+    if (ph->p_type != PT_LOAD) continue;
+    uintptr_t lo = (uintptr_t)info->dlpi_addr + ph->p_vaddr;
+    if (self >= lo && self < lo + ph->p_memsz) mine = 1;
+  }
+  if (!mine) return 0;
+  uintptr_t lo_all = UINTPTR_MAX, hi_all = 0;
+  for (int i = 0; i < info->dlpi_phnum; ++i) {
+    const ElfW(Phdr) *ph = &info->dlpi_phdr[i];
+    if (ph->p_type != PT_LOAD || !(ph->p_flags & PF_X)) continue;
+    uintptr_t lo = (uintptr_t)info->dlpi_addr + ph->p_vaddr;
+    if (lo < lo_all) lo_all = lo;
+    if (lo + ph->p_memsz > hi_all) hi_all = lo + ph->p_memsz;
+  }
+  if (hi_all > lo_all) {
+    stackable_linux_raw_own_lo = lo_all;
+    stackable_linux_raw_own_hi = hi_all;
+    __atomic_store_n(&stackable_linux_raw_own_known, 1, __ATOMIC_RELEASE);
+  }
+  return 1;
+}
+static void stackable_linux_raw_own_find(void) {
+  if (__atomic_load_n(&stackable_linux_raw_own_known, __ATOMIC_ACQUIRE)) return;
+  dl_iterate_phdr(stackable_linux_raw_own_cb, (void *)(uintptr_t)&stackable_linux_raw_own_find);
+}
+__attribute__((constructor(101))) static void stackable_linux_raw_own_ctor(void) {
+  stackable_linux_raw_own_find();
+}
+extern void stackable_linux_on_foreign_call(void) __attribute__((weak));
+__attribute__((noinline)) static int stackable_linux_raw_own_caller(const void *ra) {
+  if (!__atomic_load_n(&stackable_linux_raw_own_known, __ATOMIC_ACQUIRE)) stackable_linux_raw_own_find();
+  if (!__atomic_load_n(&stackable_linux_raw_own_known, __ATOMIC_ACQUIRE)) return 1;
+  uintptr_t a = (uintptr_t)ra;
+  if (a >= stackable_linux_raw_own_lo && a < stackable_linux_raw_own_hi) return 1;
+  if (stackable_linux_on_foreign_call != NULL) stackable_linux_on_foreign_call();
+  return 0;
+}
+#define STACKABLE_LINUX_RAW_OWN_CALLER_ONLY(...) do { \
+  if (!stackable_linux_raw_own_caller(__builtin_return_address(0))) return __VA_ARGS__; \
+} while (0)
+
 #include <elf.h>
 #include <sys/auxv.h>
 #include <sys/mman.h>
@@ -2879,8 +2995,8 @@ int stackable_linux_patch_absolute_jump_tx(
   return STACKABLE_LINUX_PATCH_OK;
 }
 
-int stackable_linux_restore_absolute_jump(void *target, unsigned char *saved,
-                                          int *out_errno) {
+__attribute__((noinline)) int stackable_linux_restore_absolute_jump(void *target, unsigned char *saved,
+                                          int *out_errno) { STACKABLE_LINUX_RAW_OWN_CALLER_ONLY(3);
   if (out_errno) *out_errno = 0;
   if (target == NULL || saved == NULL) return STACKABLE_LINUX_PATCH_INVALID_ARGUMENT;
   long page_size = sysconf(_SC_PAGESIZE);
@@ -3008,8 +3124,8 @@ int stackable_linux_patch_int3_syscall_tx_fixed_page(
   return stackable_linux_patch_int3_syscall_tx_page_size(target, page_size, out);
 }
 
-int stackable_linux_restore_int3_syscall(
-    void *target, unsigned char original_first_byte, int *out_errno) {
+__attribute__((noinline)) int stackable_linux_restore_int3_syscall(
+    void *target, unsigned char original_first_byte, int *out_errno) { STACKABLE_LINUX_RAW_OWN_CALLER_ONLY(STACKABLE_LINUX_PATCH_INVALID_ARGUMENT);
   (void)original_first_byte;
   if (out_errno) *out_errno = 0;
   if (target == NULL) return STACKABLE_LINUX_PATCH_INVALID_ARGUMENT;
@@ -3093,7 +3209,7 @@ long stackable_linux_replay_syscall_regs(
 static struct sigaction stackable_linux_old_sigill_action;
 static int stackable_linux_sigill_installed = 0;
 
-int stackable_linux_install_sigtrap_handler(void *handler, int extra_flags) {
+__attribute__((noinline)) int stackable_linux_install_sigtrap_handler(void *handler, int extra_flags) { STACKABLE_LINUX_RAW_OWN_CALLER_ONLY(STACKABLE_LINUX_PATCH_INVALID_ARGUMENT);
   if (handler == NULL) return STACKABLE_LINUX_PATCH_INVALID_ARGUMENT;
   if (stackable_linux_sigill_installed) return STACKABLE_LINUX_PATCH_ALREADY_PATCHED;
   struct sigaction sa;
@@ -3106,7 +3222,7 @@ int stackable_linux_install_sigtrap_handler(void *handler, int extra_flags) {
   stackable_linux_sigill_installed = 1;
   return STACKABLE_LINUX_PATCH_OK;
 }
-int stackable_linux_uninstall_sigtrap_handler(void) {
+__attribute__((noinline)) int stackable_linux_uninstall_sigtrap_handler(void) { STACKABLE_LINUX_RAW_OWN_CALLER_ONLY(STACKABLE_LINUX_PATCH_INVALID_ARGUMENT);
   if (!stackable_linux_sigill_installed) return STACKABLE_LINUX_PATCH_INVALID_ARGUMENT;
   if (sigaction(SIGILL, &stackable_linux_old_sigill_action, NULL) != 0)
     return STACKABLE_LINUX_PATCH_TRAP_INSTALL_FAILED;

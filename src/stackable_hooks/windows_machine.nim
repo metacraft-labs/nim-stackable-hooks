@@ -11,11 +11,9 @@
 ## process's: an x64 engine emulated on Windows on Arm that starts a native
 ## ARM64 child cannot borrow its thread (the park writes x86 bytes), and
 ## `CreateRemoteThread` with the x64 `LoadLibraryW` address fails with
-## `ERROR_INVALID_HANDLE` (6), which used to fail the whole action
-## (reprobuild-pm issue 2026-11-20).
+## `ERROR_INVALID_HANDLE` (6), which used to fail the whole action.
 ##
-## The contract is reprobuild-pm spec/Monitor-Hook-Shim.md, "Windows on Arm64
-## install backend", "Machine gate": the engine never injects a shim of the
+## The contract, the "machine gate": the engine never injects a shim of the
 ## wrong machine, and a child no shipped shim can serve is resumed uninjected
 ## and reported as an unmonitored-subtree loss. io-mon's grandchild spawn hook
 ## applies the same gate and the same `inject=unsupported-process-machine`
@@ -134,8 +132,8 @@ proc injectRoute*(caller, child, childImage, shim: uint16;
   ##   process, so `child` reads `0x8664` while the file is `0xAA64`. Neither
   ##   shim serves such a process: measured on the fleet's Windows on Arm
   ##   class, the x64 park times out on it and the remote-thread load fails
-  ##   with err=5. reprobuild-pm spec/Monitor-Hook-Shim.md refuses ARM64EC
-  ##   children by name. A WOW64 child is exempt: its image and process
+  ##   with err=5. Such (ARM64EC) children are therefore refused by name
+  ##   rather than tried. A WOW64 child is exempt: its image and process
   ##   machines are both x86.
   ## * `shim` -- the machine of the 64-bit (same-bitness) shim image; unknown
   ##   when its header cannot be read, in which case `LoadLibraryW` reports

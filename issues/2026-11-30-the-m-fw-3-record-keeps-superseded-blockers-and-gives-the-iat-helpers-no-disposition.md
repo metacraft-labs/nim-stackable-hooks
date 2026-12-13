@@ -1,10 +1,14 @@
-# The M-FW-3 record gives the inventoried IAT helpers no disposition
+# The MCR helper-migration record gives the inventoried IAT helpers no disposition
 
 Status: open (awaiting decision). Recorded 2026-11-30 from reading
 `docs/mfw3-mcr-migration-blockers.md` and `docs/mfw0-mcr-monkey-patch-inventory.md`
 at nim-stackable-hooks `agents` `6f65725` (identical at `afbdbe8` and on `dev`).
 Kind: stale, and a gap. Severity: low. Source: specification review, 2026-11;
 checked by an independent reader.
+
+The migration record and its passes were named after milestone ids of a plan
+kept outside this repository. Quotations below replace each such id with
+`<migration>` (the migration as a whole) or `<pass>` (one of its passes).
 
 ## Observed
 
@@ -13,10 +17,10 @@ in its last section:
 
 > Status: DONE after final parent-level review on 2026-06-30. (top of the document)
 
-> M-FW-3 is DONE after final parent-level review. [...] Final review confirmed
+> <migration> is DONE after final parent-level review. [...] Final review confirmed
 > every helper family named in this document is either migrated to stackable
 > primitives or explicitly retained as MCR-owned policy/event/lifecycle code.
-> (§ "M-FW-3 Status")
+> (§ "<migration> Status")
 
 The sections in between still state the migration as outstanding, with nothing
 marking them as superseded:
@@ -27,15 +31,15 @@ marking them as superseded:
 > The Linux helper families below still need explicit MCR-side migration work
 > to avoid changing observable recorder behavior. (§ "Audit Result")
 
-> Still missing after M-FW-3D: [...] live migration of MCR's program syscall
+> Still missing after <pass>: [...] live migration of MCR's program syscall
 > scanner to the new helper symbols. (§ "Program-Text Raw Syscall Scan and INT3 Trap")
 
-> Still missing after M-FW-3E: [...] live MCR migration of
-> `recording/vdso_patch.nim` to the helper APIs. (§ "Linux vDSO Patching")
+> Still missing after <pass>: [...] live MCR migration of
+> [the recorder's vDSO patcher] to the helper APIs. (§ "Linux vDSO Patching")
 
-while § "Linux program-text syscall-scan migration" says "Implemented in M-FW-3I
+while § "Linux program-text syscall-scan migration" says "Implemented in <pass>
 and accepted after independent review" and § "Linux vDSO Patching" says the
-M-FW-3J pass "is complete after independent review". § "Windows Inline and
+<pass> pass "is complete after independent review". § "Windows Inline and
 No-Suspend Hooks" has a heading "Missing stackable-hooks APIs:" with nothing
 under it.
 
@@ -43,7 +47,7 @@ The IAT helpers have no disposition. `docs/mfw0-mcr-monkey-patch-inventory.md`,
 § "Windows Inline and IAT Helpers", lists as extraction candidates the "IAT
 walker" and "Preserve tracked IAT patch records and retroactive unpatch as
 generic mechanics", and keeps with MCR "CLR-specific policy deciding when to
-retroactively unpatch IAT entries". The M-FW-3 record never mentions IAT, so
+retroactively unpatch IAT entries". The migration record never mentions IAT, so
 its closing claim about "every helper family named in this document" does not
 cover them. `src/stackable_hooks/platform/windows_iat_patcher.nim` exports the
 tracked patch and retroactive-unpatch procedures and also `isUnpatchableForClr`,
@@ -56,7 +60,7 @@ remains open is the IAT disposition.
 
 ## Expected
 
-The M-FW-3 record's § "Helper Families" gives the IAT helpers a row and a
+The migration record's § "Helper Families" gives the IAT helpers a row and a
 section like every other family, with an explicit disposition. Which
 disposition is a decision for the owner (see Decision needed). Proposed:
 migrate the generic mechanics (walker, tracked patch records, retroactive
@@ -75,27 +79,27 @@ reader of the family sections alone.
 ## Related
 
 None found: searched `issues/` (open) and the history of `issues/` on all
-branches for "mfw3", "migration-blockers" and "M-FW-3".
+branches for "mfw3", "migration-blockers" and the migration's milestone id.
 
 ## Confirmation
 
 Confirmed 2026-11-30 by a search over the documents at `agents` `6f65725`
 (Linux, GNU grep). The final status and the superseded statements stand side by
-side, and the M-FW-3 record never names the IAT helpers:
+side, and the migration record never names the IAT helpers:
 
 ```text
 $ grep -n -E 'DONE|still open|still blocked|still not behavior-preserving|remains blocked|remains partial|Still missing|Still not addressed|still need' docs/mfw3-mcr-migration-blockers.md
 3:Status: DONE after final parent-level review on 2026-06-30. The original
-20:bookkeeping. M-FW-3 remains blocked on the other helper families listed below.
+20:bookkeeping. <migration> remains blocked on the other helper families listed below.
 57:still open because the Linux helper families below have not yet been migrated
 95:helper families below still need explicit MCR-side migration work to avoid
 126:  but still need migration design once the low-level helpers are consumed;
-149:Still not addressed by M-FW-3B:
+149:Still not addressed by <pass>:
 160:original-call trampoline primitives. MCR migration is still blocked because the
-202:Still missing after M-FW-3D:
-239:Still missing after M-FW-3E:
-256:after independent review; parent M-FW-3 remains partial until POSIX atomic/JIT
-453:M-FW-3 is DONE after final parent-level review. The first parent migration pass
+202:Still missing after <pass>:
+239:Still missing after <pass>:
+256:after independent review; parent <migration> remains partial until POSIX atomic/JIT
+453:<migration> is DONE after final parent-level review. The first parent migration pass
 $ grep -c -i 'iat' docs/mfw3-mcr-migration-blockers.md
 0
 $ grep -n -i 'iat' docs/mfw0-mcr-monkey-patch-inventory.md

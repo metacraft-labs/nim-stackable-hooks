@@ -6,10 +6,10 @@
 ## mirrors Detours' `DetourTransactionCommitEx` and minhook's
 ## `Freeze`/`Unfreeze` pattern.
 ##
-## Spec citations live in the C files themselves:
-##   - install_windows.c §"Thread safety" + §"Hot-patch support" + §"Trampoline"
-##   - length_decoder.c  M50.0 prologue length decoding
-##   - rel32_fixup.c     M50.1 rel32 / RIP-rel fixup
+## The design rules live in the C files themselves:
+##   - install_windows.c "Thread safety", "Hot-patch support", "Trampoline"
+##   - length_decoder.c  prologue length decoding
+##   - rel32_fixup.c     rel32 / RIP-rel fixup
 ##
 ## Consumers call `inlineHookInstall(target, hook, outTrampoline)` to
 ## install a detour, save the returned `outTrampoline` so they can
@@ -41,8 +41,8 @@ const inlineDir = currentSourcePath().replace("\\", "/").rsplit("/", 1)[0] & "/w
 {.compile: inlineDir & "/length_decoder.c".}
 {.compile: inlineDir & "/rel32_fixup.c".}
 {.compile: inlineDir & "/install_windows.c".}
-# Windows on Arm64 relocation (reprobuild-pm Monitor-Hook-Shim.md, "Windows on
-# Arm64 install backend"); pure C, compiled on every Windows CPU so the x86
+# Windows on Arm64 relocation (the Arm64 install backend's displaced-instruction
+# relocator, see a64_relocate.h); pure C, compiled on every Windows CPU so the x86
 # build and the ARM64 build share one source list.
 {.compile: inlineDir & "/a64_relocate.c".}
 

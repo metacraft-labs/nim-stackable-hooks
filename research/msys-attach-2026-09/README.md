@@ -44,12 +44,13 @@ The `thread` row is the decisive one. **No DLL, no section, nothing mapped**
 — just a remote thread calling a function that returns a `DWORD` — and the
 child still wedges. `LoadLibraryW` of an already-mapped `kernel32.dll` hangs
 the same way. There is no section to collide with in either case, so this is
-**not** the `msys-2.0.dll` base-address collision class described in
-`codetracer-specs/Architecture/Hooking-Cygwin-Binaries-On-Windows.md`, and
-rebasing cannot help it. On the host where all of this was measured
-`msys-2.0.dll` sits at the factory `ImageBase` of `0x210040000` with WinFsp
-installed and running, and that spec's §4.1 verification recipe passes
-unmodified, repeatedly.
+**not** the well-known `msys-2.0.dll` base-address collision class (another
+image occupies the address range the Cygwin runtime must load at, and the
+child exits `0xC0000020`), and rebasing cannot help it. On the host where all
+of this was measured `msys-2.0.dll` sits at the factory `ImageBase` of
+`0x210040000` with WinFsp installed and running, and the usual check for that
+class (the child's `msys-2.0.dll` loads at that base and no `0xC0000020`
+appears) passes unmodified, repeatedly.
 
 The `alloc` row removes the remaining alternative: allocating in the child is
 harmless. The variable is **the thread**.

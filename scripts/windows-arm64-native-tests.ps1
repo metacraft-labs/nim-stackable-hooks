@@ -3,24 +3,27 @@
 # Why this lane exists: `ci-reprobuild.yml`'s windows-arm64 leg sets
 # `WINDOWS_DIY_ARCH_OVERRIDE: x64`, so everything it builds is x64 and runs
 # under emulation, and the `when defined(windows) and defined(arm64)` bodies of
-# the ARM64 backend's tests are compiled out there. reprobuild-pm
-# spec/Distribution-And-Packaging.md section 7.1 rejects x64 emulation as
-# arm64 coverage (W1(c), W8), and spec/Monitor-Hook-Shim.md "Windows on Arm64
-# install backend" is only qualified by native ARM64 runs. This script is that
-# run, until a native Nim prefix exists (reprobuild-pm milestone WA-M4) and the
-# reprobuild leg can drop its override.
+# the ARM64 backend's tests are compiled out there. An x64 image run under
+# emulation exercises none of the ARM64 code paths (the inline-hook relocator,
+# the `B .` entry park, the CONTEXT_ARM64 borrowed call), so it is not arm64
+# coverage, and the Windows on Arm64 install backend counts as tested only
+# when native ARM64 images pass. This script is that run, until a native
+# Windows ARM64 Nim prefix is pinned and the reprobuild leg can drop its
+# override.
 #
 # Toolchain:
 # * C: llvm-mingw, aarch64-hosted, UCRT, at the release and sha256 reprobuild
 #   pins for its own windows-aarch64 leg (`windows/toolchain-versions.env`,
 #   `LLVM_MINGW_WIN_ARM64_*`). It runs natively and targets both ARM64 and x64.
-# * Nim: the official x64 prefix (`NIM_WIN_X64_SHA256` there). Until WA-M4 it
-#   is the only pinned Windows Nim, so it runs emulated -- as a code generator
-#   only, exactly the bootstrap section 7.1 measured for the Nim seed. Every
+# * Nim: the official x64 prefix (`NIM_WIN_X64_SHA256` there). Until a native
+#   ARM64 prefix is pinned it is the only pinned Windows Nim, so it runs
+#   emulated -- as a code generator only: it emits C, and the C is compiled
+#   natively for the requested machine, so no emulated code reaches a test. Every
 #   test image it produces is checked to be of the requested machine before it
 #   runs, so nothing that is tested runs emulated except the one test whose
 #   subject IS an x64 process on Windows on Arm (the x64 build of
-#   test_windows_root_machine_gate, reprobuild-pm issue 2026-11-20).
+#   test_windows_root_machine_gate, which checks that such a process never
+#   injects its x64 shim into a native ARM64 child).
 #
 # Exit code: 0 when every test passed; otherwise it throws, naming each
 # failed test.

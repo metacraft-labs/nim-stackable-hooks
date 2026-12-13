@@ -296,7 +296,7 @@ template checkNoViolations(label: string; violationsExpr: seq[string]) =
   ## three times in the body, which re-evaluated the caller's expression
   ## three times; with a ``toSeq(setA - setB)`` argument that raised
   ## ``IndexDefect`` instead of printing the violation, so the case failed
-  ## for the wrong reason and its message was lost. Found by mutation M4/M13.
+  ## for the wrong reason and its message was lost. Found by mutation testing.
   block:
     let violations: seq[string] = violationsExpr
     if violations.len > 0:

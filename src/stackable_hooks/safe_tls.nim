@@ -47,7 +47,7 @@
  * construction (main thread); the get/set accessors read/write the calling
  * thread's slot for an inline key (docs/compilation-settings.md, "The safe
  * primitive"). Windows: TlsAlloc + TlsGetValue/TlsSetValue (see
- * reentrancy.nim's MW17 note on why not __declspec(thread)). POSIX:
+ * reentrancy.nim's TlsAlloc-fix note on why not __declspec(thread)). POSIX:
  * pthread_getspecific/setspecific. NOTE: `size_t` is used throughout so a pointer-sized value is not
  * truncated on LLP64 (Win64), where `unsigned long` is 32-bit. */
 #if defined(_WIN32)

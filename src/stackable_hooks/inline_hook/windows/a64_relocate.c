@@ -1,5 +1,5 @@
 /*
- * ct_inline_hook/a64_relocate.c -- see a64_relocate.h for the contract.
+ * inline_hook/windows/a64_relocate.c -- see a64_relocate.h for the contract.
  *
  * Encodings: Arm Architecture Reference Manual for A-profile (DDI 0487),
  * C6.2 (B, BL, B.cond, CBZ, CBNZ, TBZ, TBNZ, ADR, ADRP, LDR (literal),

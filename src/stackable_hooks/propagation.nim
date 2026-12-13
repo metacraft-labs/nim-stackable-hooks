@@ -2,9 +2,6 @@
 
 ## Child-process propagation framework.
 ##
-## Spec: ``MCR-Library-APIs.md`` §6.3 + ``MCR-OS-Interposition.status.org``
-## §M0 *** Deliverables.
-##
 ## Each consumer DLL that wants its hooks active in spawned children
 ## allocates one static ``PropagationNode``, registers it via
 ## ``registerPropagationNode``, and toggles propagation per-library via

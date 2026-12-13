@@ -1,16 +1,15 @@
 ## Unit tests for `stackable_hooks/windows_machine`: which shim, if any, the
 ## root injector may put into a child of a given machine.
 ##
-## The module is pure and not Windows-gated, so the decision that caused
-## reprobuild-pm issue 2026-11-20 -- an x64 engine on a Windows on Arm host
-## calling `CreateRemoteThread(LoadLibraryW)` into a native ARM64 child, which
-## failed with err=6 and failed the action -- is asserted here on every host.
+## The module is pure and not Windows-gated, so the decision behind a real
+## failure -- an x64 engine on a Windows on Arm host calling
+## `CreateRemoteThread(LoadLibraryW)` into a native ARM64 child, which failed
+## with err=6 and failed the action -- is asserted here on every host.
 ## The live counterpart, which spawns real children on a native ARM64 host, is
 ## `test_windows_root_machine_gate`.
 ##
-## Contract under test: reprobuild-pm spec/Monitor-Hook-Shim.md, "Windows on
-## Arm64 install backend", "Machine gate": "The engine never injects a shim of
-## the wrong machine."
+## Contract under test, the "machine gate" (`stackable_hooks/windows_machine`):
+## the engine never injects a shim of the wrong machine.
 ##
 ## No mocks: the subjects are pure functions over machine codes and bytes.
 
@@ -83,7 +82,7 @@ suite "injection route (root and grandchild)":
     a64 = ImageFileMachineArm64
     unknown = ImageFileMachineUnknown
 
-  test "issue 2026-11-20: an x64 engine never injects a native ARM64 child":
+  test "an x64 engine never injects a native ARM64 child":
     check injectRoute(caller = x64, child = a64, childImage = a64,
       shim = x64, childIsWow64 = false) == rirUnsupportedMachine
 

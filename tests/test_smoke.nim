@@ -22,8 +22,9 @@ suite "smoke":
 
   test "unrewriteSipPath inverts rewriteSipPath for SIP-protected targets":
     # A sandbox-rewritten SIP path maps BACK to the original system path so a
-    # launched-binary dependency is keyed on the real binary identity (the
-    # CodeTracer §16.7.8 launched-binary fold relies on this inverse).
+    # launched-binary dependency is keyed on the real binary identity (a
+    # monitor that folds launched binaries into dependencies relies on this
+    # inverse).
     const sandbox = "/opt/ct/sandbox-tools"
     check rewriteSipPath("/bin/sh", sandbox) == sandbox & "/bin/sh"
     check unrewriteSipPath(sandbox & "/bin/sh", sandbox) == "/bin/sh"

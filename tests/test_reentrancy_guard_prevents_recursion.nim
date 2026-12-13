@@ -1,4 +1,4 @@
-## Acceptance test from MCR-OS-Interposition.status.org M0 verification:
+## Acceptance test of the core dispatch contract:
 ##
 ##   test_reentrancy_guard_prevents_recursion — Hook that internally calls
 ##   another hooked function; verify no infinite recursion, inner call

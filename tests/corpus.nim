@@ -222,8 +222,9 @@ const testCorpus*: seq[TestEntry] = @[
     why: "Portable: stackable_hooks/windows_machine is deliberately not " &
          "OS-gated -- which shim, if any, the root injector may put into a " &
          "child of a given machine is pure logic over machine codes and PE " &
-         "header bytes -- so the decision behind reprobuild-pm issue " &
-         "2026-11-20 runs for real on every host."),
+         "header bytes -- so the decision that keeps an emulated x64 " &
+         "engine from injecting into a native ARM64 child runs for real " &
+         "on every host."),
   TestEntry(stem: "test_windows_root_machine_gate",
     runtimeInputs: @["tests/fixtures/root_gate_shim.nim"],
     targets: @[tLinuxAmd64, tMacosArm64, tWindowsAmd64, tWindowsArm64],

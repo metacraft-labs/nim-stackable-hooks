@@ -8,8 +8,8 @@ Gosti `6129ea8` fails its unchanged five-request concurrency deadline under the
 Windows ARM x64-emulation monitor. Phase run `37170164155` locates most delay
 in hook installation and removal. Its ordinary debug image takes about 0.4
 seconds to install and 0.2 seconds to remove hooks in the measured processes.
-The same test binaries pass directly. The owning Gosti issue is
-`issues/2026-10-03-shared-test-catalog-exposes-windows-portability-gaps.md`.
+The same test binaries pass directly. Gosti records the deadline failure in
+its own issue tracking.
 
 At hooks `3b99d26`, the preparation loop transitions each queued install range
 to writable and back, even when several ranges share the same memory page.
@@ -44,8 +44,9 @@ The regression is included in the ordinary Windows injection job as well as
 the shared corpus. Gosti comparison `37176479700` is pending; it must pass its
 original monitored deadline and full CI before this release blocker closes.
 
-This serves the original-protection requirements in the existing
-[startup-stall record](2026-09-30-windows-arm-compiler-startup-stalls-in-hook-transaction.md)
-and the approved release follow-up's LOCAL-4 requirement to preserve timing
-and correctness gates. The cross-page write-restoration and partial-freeze
+This serves the original-protection requirements of the Windows ARM
+compiler startup-stall record (closed as fixed in `5afbfd1`; read it with
+`git show 5afbfd1^ -- issues`): patch writes stay protected by thread
+suspension and each region returns to its own original protection. It also
+keeps the release's timing and correctness gates unchanged. The cross-page write-restoration and partial-freeze
 issues are separate; this candidate does not claim to repair them.

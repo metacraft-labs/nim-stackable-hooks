@@ -22,8 +22,8 @@ concurrency:
 
 jobs:
   # Shared public-repository routing with the existing self-hosted fallback.
-  # Owner: zah. Follow-up: metacraft-specs/issues/
-  # 2026-10-01-macos-ephemeral-runners-lose-job-communication.md
+  # The fallback stays while the self-hosted macOS ephemeral runners can lose
+  # their connection to a running job.
   choose-linux:
     uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@cd73eba732b9190499ec78e1e65b0dd784507440
     with:
@@ -58,6 +58,12 @@ jobs:
         # failing command was reported as a passing job. `shell: bash` selects
         # `bash --noprofile --norc -eo pipefail`.
         shell: bash
+        # The private-reference check needs to list the organisation's
+        # private repositories and planning documents. The app token lets it,
+        # and `required` makes a skipped rule fail the job instead of passing.
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          STACKABLE_HOOKS_PRIVATE_RULES: required
         run: dev-exec just lint 2>&1 | tee lint.log
 
       - name: Upload logs

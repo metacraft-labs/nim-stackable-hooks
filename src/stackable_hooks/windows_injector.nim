@@ -1007,8 +1007,8 @@ proc runWithMonitorShim*(argv: openArray[string], dllPath: string,
     #     machine in the child (the park's self-jump and borrowed-call stub)
     #     or hands it an address resolved here (`LoadLibraryW`). A child of
     #     another machine -- a native ARM64 child of an x64 engine emulated
-    #     on Windows on Arm, the case of reprobuild-pm issue 2026-11-20,
-    #     where `CreateRemoteThread` failed with err=6 and failed the action
+    #     on Windows on Arm, a case seen in practice, where
+    #     `CreateRemoteThread` failed with err=6 and failed the action
     #     -- gets neither: it is not parked, nothing is written into it, and
     #     it is resumed uninjected with the loss reported through
     #     `monitoringSkipped`. A shim of the wrong machine for THIS process

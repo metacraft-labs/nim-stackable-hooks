@@ -1,10 +1,14 @@
-# M-FW-0 MCR Monkey-Patch Helper Inventory
+# MCR Monkey-Patch Helper Inventory
 
-Status: M-FW-0 inventory complete. This document is an implementation-status
-artifact for the "Inventory and split MCR monkey-patch helpers" milestone. It
-does not extract code. It records the boundary for later extraction work.
+Status: inventory complete. MCR is CodeTracer's multi-core recorder, whose
+native recorder patches running code in several ways. This document
+inventories those monkey-patch helpers and splits each into the reusable,
+algorithmic part that belongs in `nim-stackable-hooks` and the part that stays
+recorder policy. It does not extract code. It records the boundary for later
+extraction work.
 
-M-FW-2 update: the first Linux raw-syscall helper extraction now lives in
+Update after the Linux raw-syscall extraction: the first Linux raw-syscall
+helper extraction now lives in
 `src/stackable_hooks/platform/linux_raw_syscalls.nim`. It covers raw syscall
 forwarding, explicit/named x86_64 absolute-jump body patching with restore
 handles and diagnostics, `/proc/self/maps` executable mapping enumeration, and
@@ -19,8 +23,9 @@ permission changes, body/inline patch mechanics, trampoline construction,
 executable mapping scans, signal/VEH dispatch substrate, raw/original forwarding
 stubs, vDSO/symbol resolution, reentrancy state, and install diagnostics.
 
-Consumers own composition and policy. MCR stage0 remains entirely
-`codetracer-native-recorder` architecture. The same helper primitives may be
+Consumers own composition and policy. MCR stage0 (the recorder's earliest
+start-up code, which runs before it can rely on its own runtime) remains
+entirely the recorder's architecture. The same helper primitives may be
 assembled by `nim-stackable-hooks` into a traditional interpose shim framework,
 or by MCR into its stage0/recording paths. Event schemas, record/replay
 semantics, target lists, lifecycle ordering, fail-open/fail-closed policy, and
@@ -30,10 +35,10 @@ process-injection strategy do not move into `nim-stackable-hooks`.
 
 ### Linux `syscall(2)` Wrapper Patching
 
-Source files:
+Recorder components:
 
-- `codetracer-native-recorder/ct_interpose/src/ct_interpose/recording/syscall_callsite_patch.nim`
-- `codetracer-native-recorder/ct_interpose/src/ct_interpose/clone3_callsite_patch.c`
+- the native recorder's `syscall(2)` call-site patcher (Nim);
+- its clone3 call-site patcher (C).
 
 Framework-safe helper candidates:
 
@@ -73,10 +78,10 @@ Expected future consumers:
 
 ### Program-Text Raw Syscall Scan and INT3 Trap
 
-Source files:
+Recorder components:
 
-- `codetracer-native-recorder/ct_interpose/src/ct_interpose/recording/program_syscall_scan.nim`
-- `codetracer-native-recorder/ct_interpose/src/ct_interpose/static_shim/program_syscall_scan.c`
+- the native recorder's program-text syscall scanner (Nim);
+- the C variant of the same scanner in its statically linked shim.
 
 Framework-safe helper candidates:
 
@@ -87,7 +92,8 @@ Framework-safe helper candidates:
   controlled byte regions and selected readable memory mappings, including
   MCR's current immediate-operand false-positive guard.
 - Patch selected callsites with INT3 or an alternate trap byte. Still pending;
-  M-FW-2 extracted scanner/description surfaces only, not signal installation.
+  the Linux raw-syscall extraction moved scanner/description surfaces only,
+  not signal installation.
 - Maintain a sorted callsite table for signal-handler lookup.
 - Install and chain a SIGTRAP handler substrate.
 - Reconstruct syscall arguments from ucontext and resume execution after the
@@ -116,9 +122,9 @@ Expected future consumers:
 
 ### Linux vDSO Patching
 
-Source files:
+Recorder components:
 
-- `codetracer-native-recorder/ct_interpose/src/ct_interpose/recording/vdso_patch.nim`
+- the native recorder's vDSO patcher.
 
 Framework-safe helper candidates:
 
@@ -144,10 +150,10 @@ Expected future consumers:
 
 ### POSIX Atomic and JIT Callsite Patching
 
-Source files:
+Recorder components:
 
-- `codetracer-native-recorder/ct_interpose/src/ct_interpose/atomic_callsite_patch_posix.c`
-- `codetracer-native-recorder/ct_interpose/src/ct_interpose/atomic_jit_patch_posix.c`
+- the native recorder's POSIX atomic call-site patcher;
+- its POSIX JIT-code atomic patcher.
 
 Framework-safe helper candidates:
 
@@ -168,25 +174,26 @@ MCR-owned adapters and policy:
 - Atomic-event semantics, sync ids, memory-order interpretation, and replay.
 - MCR's mprotect/mmap hook policy and JIT eligibility decisions.
 - Internal recursion handling specific to `ctRecordAtomicEvent`.
-- Any recorder diagnostics tied to MCR milestone IDs or event stream shape.
+- Any recorder diagnostics tied to MCR's own plan or event stream shape.
 
 Expected future consumers:
 
-- io-mon: no direct M-FW-2 dependency expected unless io-mon later needs generic
+- io-mon: no direct dependency on the Linux raw-syscall extraction expected
+  unless io-mon later needs generic
   executable-range patching for a monitor capability.
 - MCR: keep atomic/JIT event semantics while sharing scanner, trampoline, and
   patch substrate where practical.
 
 ### Windows Inline and IAT Helpers
 
-Source files:
+Recorder components:
 
-- `codetracer-native-recorder/ct_inline_hook/`
-- `codetracer-native-recorder/ct_interpose/src/ct_interpose/iat_patcher.nim`
-- Already partly extracted in `nim-stackable-hooks/src/stackable_hooks/inline_hook/windows/`
-- Already partly extracted in `nim-stackable-hooks/src/stackable_hooks/platform/windows_iat_patcher.nim`
-- `codetracer-native-recorder/ct_interpose/src/ct_interpose/ntdll_detours_windows.nim`
-- `codetracer-native-recorder/ct_interpose/src/ct_interpose/ldrloaddll_detour_windows.nim`
+- the native recorder's Windows inline-hook library;
+- its IAT patcher;
+- already partly extracted in `nim-stackable-hooks/src/stackable_hooks/inline_hook/windows/`;
+- already partly extracted in `nim-stackable-hooks/src/stackable_hooks/platform/windows_iat_patcher.nim`;
+- its ntdll detours;
+- its `LdrLoadDll` detour.
 
 Framework-safe helper candidates:
 
@@ -219,8 +226,8 @@ Expected future consumers:
 
 Source files:
 
-- `io-mon-hardening-work/src/io_mon/hooks/macos_bodypatch.nim`
-- `io-mon-hardening-work/src/io_mon/shim/macos_interpose.nim`
+- `io-mon/src/io_mon/hooks/macos_bodypatch.nim`
+- `io-mon/src/io_mon/shim/macos_interpose.nim`
 - `nim-stackable-hooks/src/stackable_hooks/platform/macos_bodypatch.nim`
 
 Framework-safe helper candidates:
@@ -246,11 +253,11 @@ io-mon-owned adapters and policy:
 
 Expected future consumers:
 
-- io-mon: current M-FW-1 consumer after extraction.
+- io-mon: the current consumer, after the macOS bodypatch extraction.
 - MCR: potential future macOS consumer only if it needs the same bodypatch
   primitive; MCR-specific composition remains in MCR.
 
-M-FW-1 implementation note:
+macOS bodypatch extraction note:
 
 - `nim-stackable-hooks/src/stackable_hooks/platform/macos_bodypatch.nim` now owns
   the reusable macOS bodypatch install, Mach-O symbol resolution with
@@ -265,19 +272,20 @@ M-FW-1 implementation note:
 
 ## Acceptance Checklist
 
-- [x] Each required MCR monkey-patch helper family is listed with source files.
-- [x] Linux `syscall(2)` wrapper patching includes
-      `recording/syscall_callsite_patch.nim` and `clone3_callsite_patch.c`.
-- [x] Program-text raw syscall scan/INT3 trapping includes
-      `recording/program_syscall_scan.nim` and
-      `static_shim/program_syscall_scan.c`.
-- [x] Linux vDSO patching includes `recording/vdso_patch.nim`.
-- [x] POSIX atomic/JIT callsite patching includes
-      `atomic_callsite_patch_posix.c` and `atomic_jit_patch_posix.c`.
+- [x] Each required MCR monkey-patch helper family is listed with its recorder
+      components.
+- [x] Linux `syscall(2)` wrapper patching includes the `syscall(2)` and clone3
+      call-site patchers.
+- [x] Program-text raw syscall scan/INT3 trapping includes both the Nim scanner
+      and the static-shim C scanner.
+- [x] Linux vDSO patching includes the vDSO patcher.
+- [x] POSIX atomic/JIT callsite patching includes the atomic call-site and JIT
+      patchers.
 - [x] Windows inline/IAT coverage includes the already extracted helpers plus
-      MCR no-suspend/single-thread stage0 uses in `ntdll_detours_windows.nim` and
-      `ldrloaddll_detour_windows.nim`.
-- [x] io-mon macOS bodypatch is recorded as a non-MCR source for M-FW-1.
+      MCR no-suspend/single-thread stage0 uses in the ntdll detours and the
+      `LdrLoadDll` detour.
+- [x] io-mon macOS bodypatch is recorded as a non-MCR source for the macOS
+      bodypatch extraction.
 - [x] The document separates algorithmic helper candidates from
       consumer-owned adapters, policy, record/replay, and stage0 composition.
 - [x] Expected future consumers are named for every family.
@@ -289,5 +297,5 @@ M-FW-1 implementation note:
 
 There is no obvious documentation-specific automated check or link checker in
 `nim-stackable-hooks` today. The package's available lightweight automated check
-is the Nimble test task, which runs the core Nim tests. M-FW-0 does not add
-ignored or skipped tests because it does not change runtime code.
+is the Nimble test task, which runs the core Nim tests. The inventory does not
+add ignored or skipped tests because it does not change runtime code.

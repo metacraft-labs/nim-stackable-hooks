@@ -19,8 +19,7 @@ when not defined(linux):
 ##   bytes `0f 05` (one is `fa 0f 05 fe`). The sweep reported that entry as a
 ##   `syscall` and the INT3 patch turned the table entry into `fa cc 05 fe`:
 ##   the next `switch` jumped mid-instruction and rustc died with SIGILL on
-##   any crate with a `macro_rules!` (reprobuild-pm issue
-##   2026-10-30-io-mon-shim-kills-upstream-rustc-1.94.0-on-crates-with-macro-rules).
+##   any crate with a `macro_rules!` (observed under io-mon's monitor shim).
 ## - GNU ld with `-z noseparate-code` (the default before binutils 2.31, and
 ##   still a common link flag) puts `.rodata` and `.eh_frame` in the one `R E`
 ##   segment.

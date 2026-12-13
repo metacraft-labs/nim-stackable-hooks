@@ -1,13 +1,13 @@
 ## The root injector's machine gate, live: real children of each machine a
 ## Windows host can start, injected (or not) through ``runWithMonitorShim``.
 ##
-## reprobuild-pm issue 2026-11-20: an x64 engine on a Windows on Arm host
+## The failure this guards against: an x64 engine on a Windows on Arm host
 ## started a native ARM64 action root, called ``CreateRemoteThread`` with its
 ## x64 ``LoadLibraryW`` address, got err=6, and failed the action. The
-## contract (reprobuild-pm spec/Monitor-Hook-Shim.md, "Windows on Arm64
-## install backend", "Machine gate") is that the engine never injects a shim
-## of the wrong machine: such a root is resumed uninjected, runs to its own
-## exit code, and is reported through ``monitoringSkipped``. A root of the
+## contract (the "machine gate", ``stackable_hooks/windows_machine``) is that
+## the engine never injects a shim of the wrong machine: such a root is
+## resumed uninjected, runs to its own exit code, and is reported through
+## ``monitoringSkipped``. A root of the
 ## caller's own machine is injected and initialised; on a native ARM64 host
 ## that exercises the ARM64 entry park and both borrowed calls (the load and
 ## ``repro_runtime_init``) through the production path.
@@ -92,7 +92,7 @@ when defined(windows) and (defined(amd64) or defined(arm64)):
         checkpoint("records: " & lines.join(" | "))
         check lines == @["ATTACH pid=" & $r.rootPid, "INIT pid=" & $r.rootPid]
 
-    test "issue 2026-11-20: a native ARM64 root of an x64 engine runs uninjected":
+    test "a native ARM64 root of an x64 engine runs uninjected":
       checkpoint(setupError)
       require setupError.len == 0
       if not (native == ImageFileMachineArm64 and

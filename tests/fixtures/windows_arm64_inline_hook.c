@@ -1,6 +1,6 @@
 /*
- * Windows on Arm64 inline-hook fixture (reprobuild-pm spec/Monitor-Hook-Shim.md,
- * "Windows on Arm64 install backend").
+ * Windows on Arm64 inline-hook fixture (the Windows on Arm64 install backend
+ * of install_windows.c and a64_relocate.c).
  *
  * Everything here is real: functions are ARM64 machine code written into
  * executable pages (plus one real system function, GetCurrentProcessId), the

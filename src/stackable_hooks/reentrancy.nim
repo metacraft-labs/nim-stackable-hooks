@@ -7,14 +7,14 @@
 ## increments the depth counter; `hooksAllowed()` returns false when
 ## depth > 0, causing the dispatcher to call the original function directly.
 ##
-## *MW16 (MCR-Windows-CtMcr-Port, 2026-05-28) -- C-side __declspec(thread)
-## migration.*  Pre-MW16 the depth counter was a Nim `{.threadvar.}: int`.
+## *History: the C-side thread-local migration (2026-05-28).*  Before it
+## the depth counter was a Nim `{.threadvar.}: int`.
 ## On Windows that compiles to an FlsAlloc / FlsGet / FlsSet runtime slot
 ## (or, for `--threads:on` builds, a `TlsAlloc` slot whose value is read
 ## via TlsGetValue).  Either way, the storage lives outside the PE TLS
 ## directory of `ct_interpose.dll`.
 ##
-## MW15's diagnostic localised a residual STATUS_ACCESS_VIOLATION on the
+## An earlier diagnostic pass localised a residual STATUS_ACCESS_VIOLATION on the
 ## .NET CLR record path to the *hook-entry transition* on CLR-spawned
 ## threads -- threads created via `NtCreateThreadEx` BEFORE the loader
 ## mapped `ct_interpose.dll`.  Such threads have a per-thread TLS array
@@ -29,9 +29,9 @@
 ## fix-up have a TLS-array hole at the offset the Nim threadvar codegen
 ## reads -- the prologue AVs before the hook body's first statement.
 ##
-## *The fix.*  Mirror the precedent already established in
-## `recording/runtime_internal_lock.nim:50-92` (and used by
-## `ct_inline_hook/install_windows.c`'s `g_ct_inline_hook_in_handler`):
+## *The first fix.*  Mirror the precedent already established by the
+## recorder's runtime-internal lock (and used by
+## `inline_hook/windows/install_windows.c`'s `g_ct_inline_hook_in_handler`):
 ## declare the depth counter as a C-side `static __declspec(thread) int`
 ## (Windows) or `static _Thread_local __attribute__((tls_model(
 ## "initial-exec"))) int` (POSIX).  The `__declspec(thread)` slot is
@@ -43,7 +43,9 @@
 ## TEB's `ThreadLocalStoragePointer` to include the newly-loaded
 ## module's TLS index.  POSIX `__thread` has the same property without
 ## any loader gymnastics (the dynamic linker handles the GOT-relative
-## TLS offset transparently on every thread).
+## TLS offset transparently on every thread).  On Windows that premise
+## later proved false for some threads, and the Windows side moved to
+## `TlsAlloc`; the C block below explains why.
 ##
 ## *API.*  Three C-callable accessors (`_ct_hook_depth_get` / `_set` /
 ## `_inc_and_get` / `_dec_and_get`) wrapped by Nim-side procs.  The
@@ -60,20 +62,20 @@ when defined(windows) and defined(vcc) and
   {.passC: "/DCT_STACKABLE_HOOKS_EXTERNAL_TLS".}
 
 {.emit: """
-/* MW17 (MCR-Windows-CtMcr-Port, 2026-05-28) -- per-thread hook
-   reentrancy counter.
+/* Per-thread hook reentrancy counter (TlsAlloc on Windows since
+   2026-05-28).
 
    *Storage model.*  On Windows, `TlsAlloc`-managed slot accessed via
    `TlsGetValue` / `TlsSetValue`.  On POSIX, `_Thread_local` with
    `initial-exec` model.
 
-   *Why TlsAlloc and not __declspec(thread) on Windows (MW17 fix).*
-   MW16 attempted `__declspec(thread)` on the (incorrect) premise that
-   the Windows loader's `TlsExpansionSlots` machinery patches every
-   alive thread's TLS array when a new DLL is mapped.  MW17 verified
-   experimentally (in-process VEH at the AV site, capturing RIP +
-   register state -- see ct_interpose/src/ct_interpose/mw17_veh.c)
-   that this premise is FALSE for the .NET CLR's raw-NtCreateThreadEx
+   *Why TlsAlloc and not __declspec(thread) on Windows (the TlsAlloc fix).*
+   The earlier `__declspec(thread)` attempt rested on the (incorrect)
+   premise that the Windows loader's `TlsExpansionSlots` machinery
+   patches every alive thread's TLS array when a new DLL is mapped.
+   The TlsAlloc fix was preceded by an experiment (an in-process
+   vectored exception handler at the AV site, capturing RIP + register
+   state) which showed that this premise is FALSE for the .NET CLR's raw-NtCreateThreadEx
    thread set: those threads have TEB::ThreadLocalStoragePointer ==
    NULL on entry to any inline hook, and the MSVC-emitted
    `__declspec(thread)` accessor (`mov rdx, gs:[58h]; mov rcx,
@@ -84,8 +86,8 @@ when defined(windows) and defined(vcc) and
    `TlsSlots[64]` array (TEB+0x1480 on x64), which is unconditionally
    present in every TEB (kernel-allocated at thread create).
    `TlsGetValue` returns NULL cleanly for any uninitialised slot on
-   any thread -- no AV.  This is the architectural guarantee MW16
-   wanted but mis-attributed to TlsExpansionSlots.
+   any thread -- no AV.  This is the architectural guarantee the
+   `__declspec(thread)` attempt wanted but mis-attributed to TlsExpansionSlots.
 
    *POSIX side (_Thread_local + initial-exec).*  Standard PT_TLS
    segment slot; the dynamic linker resolves the GOT-relative offset
@@ -253,7 +255,7 @@ void *_ct_hook_depth_outer_caller(void) {
 #endif
 
 /* ------------------------------------------------------------------
-   Depth-trace ancestor stack (Multi-Core-Recorder.md §8.6.1).
+   Depth-trace ancestor stack (the recorder's depth-trace diagnostic).
 
    Per-thread stack of up to CT_DEPTH_ANCESTOR_CAP short hook-name
    pointers.  Pushed by ``enterHookN(name)`` from the recording
@@ -267,8 +269,8 @@ void *_ct_hook_depth_outer_caller(void) {
    ``TlsAlloc`` on Windows + a small allocation -- avoided by
    stashing the depth + name array INSIDE multiple separate
    TLS slots so no heap allocator is touched on virgin CLR / D /
-   loader-init threads.  Mirrors the MW17 architectural fix
-   (TlsAlloc + TlsGetValue dispatched through TEB.TlsSlots[64]) so
+   loader-init threads.  Mirrors the TlsAlloc fix of the
+   reentrancy counter above (TlsAlloc + TlsGetValue dispatched through TEB.TlsSlots[64]) so
    threads that bypass the loader-driven TLS-array sweep still
    reach a valid slot.
 
@@ -278,12 +280,13 @@ void *_ct_hook_depth_outer_caller(void) {
    ``TlsGetValue`` returns NULL cleanly for any uninitialised slot
    on any thread (no AV).  This is heap-allocator-free, which is
    the load-bearing safety property on virgin CLR / D loader-init
-   threads where ``calloc`` AVs (`MCR-Bootstrap-Determinism.md`
-   §3.3, and the MW18 root-cause notes on heap-corruption inside
-   the OS heap manager's own critical section).
+   threads where ``calloc`` AVs (the process heap is not yet
+   initialised for them, and a root-cause investigation found heap
+   corruption inside the OS heap manager's own critical section
+   when such a thread allocated).
 
    Size cap CT_DEPTH_ANCESTOR_CAP=16 is chosen empirically: the
-   deepest nesting observed in practice (the MW54 synthetic
+   deepest nesting observed in practice (the recorder's synthetic
    evThreadStart path) is 3-4 frames; cascade-debug fixtures
    stay below 8.  Pushes beyond the cap saturate (the deepest
    frames lose their name).  No allocation on the hot path. */
@@ -458,14 +461,14 @@ proc ctHookDepthDecAndGet*(): cint
   ## Decrement (saturating at 0) and return the new value.
 
 template hookDepth*: int =
-  ## Compatibility alias for the pre-MW16 Nim `{.threadvar.}: int`
-  ## surface.  Reads route through the C-side __declspec(thread)
+  ## Compatibility alias for the original Nim `{.threadvar.}: int`
+  ## surface.  Reads route through the C-side thread-local
   ## accessor.  Existing call sites that use `hookDepth == 0`,
   ## `hookDepth > 0`, `$hookDepth`, etc. keep working unchanged.
   int(ctHookDepthGet())
 
 template `hookDepth=`*(v: int) =
-  ## Compatibility setter for the pre-MW16 Nim `{.threadvar.}: int`
+  ## Compatibility setter for the original Nim `{.threadvar.}: int`
   ## surface.  Writes route through the C-side accessor.
   ctHookDepthSet(cint(v))
 
@@ -578,9 +581,9 @@ proc hooksAllowed*(): bool =
       not hooksExplicitlySuppressedForCurrentThread()
 
 proc currentHookDepth*(): int {.inline.} =
-  ## MW39 (MCR-Windows-CtMcr-Port) -- public accessor for the per-thread
-  ## hook reentrancy depth.  Used by the nested-hook detection diagnostic
-  ## in ``ntdll_detours_windows.nim`` to decide whether the current hook
+  ## Public accessor for the per-thread hook reentrancy depth.  Used by
+  ## the recorder's nested-hook detection diagnostic (in its ntdll
+  ## detours) to decide whether the current hook
   ## invocation is nested inside an outer hook (depth > 0) so that the
   ## ``gXxxFiresNested`` counter and ``CT_NESTED_HOOK_TRACE`` log line
   ## can fire.  Same semantics as the existing ``hookDepth`` template
@@ -597,7 +600,7 @@ proc exitHook*() =
   ## Decrement the reentrancy depth. Called on hook exit.
   discard ctHookDepthDecAndGet()
 
-# ── Depth-trace ancestor stack (Multi-Core-Recorder.md §8.6.1) ──
+# ── Depth-trace ancestor stack (the recorder's depth-trace diagnostic) ──
 #
 # These C-callable accessors maintain a per-thread "ancestor name
 # stack" used by the ``CT_DEPTH_TRACE`` diagnostic surface to render

@@ -10,8 +10,7 @@
 ##   ``DLL_PROCESS_ATTACH``, i.e. the shim was loaded into the child;
 ## * ``INIT`` -- ``repro_runtime_init``, the export the injector calls
 ##   explicitly after the load (Nim's ``--app:lib`` does not call user code
-##   on attach; reprobuild-pm spec/Monitor-Hook-Shim.md, "Grandchild
-##   propagation").
+##   on attach, so a shim's real initialisation must be an explicit export).
 ##
 ## Each line carries the pid, so a stray record from another process cannot
 ## be mistaken for the root's.

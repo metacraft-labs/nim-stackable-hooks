@@ -1,9 +1,9 @@
 /*
- * ct_inline_hook/rel32_fixup.h
+ * inline_hook/windows/rel32_fixup.h
  *
- * x86-64 rel32 / RIP-relative displacement fixup (M50.1).
+ * x86-64 rel32 / RIP-relative displacement fixup.
  *
- * Sits on top of ct_inline_hook/length_decoder.c (M50.0).  When an
+ * Sits on top of length_decoder.c (the prologue length decoder).  When an
  * inline-hook installer copies the first N bytes of a target prologue
  * into a trampoline allocated at a different address, any
  * displacement-bearing instruction in the copied region must have its
@@ -34,9 +34,10 @@
  *
  *     new_disp = old_disp + (orig_addr - tramp_addr)
  *
- * which is equivalent to Detours' AdjustTarget formula
- * (nNewOffset = nOldOffset - (pbDst - pbSrc)) — disasm.cpp §AdjustTarget
- * around line 535-536.  Verified by the parity test.
+ * which is equivalent to the AdjustTarget formula of Microsoft Detours
+ * (https://github.com/microsoft/Detours)
+ * (nNewOffset = nOldOffset - (pbDst - pbSrc)) — src/disasm.cpp,
+ * AdjustTarget, around line 535-536.  Verified by the parity test.
  *
  * When the rewritten displacement overflows INT32 (the trampoline is
  * more than ±2 GB from the target the original disp reached), we
@@ -57,8 +58,9 @@
  *     fall back to int3 patching or refuse the hook; a dedicated
  *     data-shadow allocator is left for a follow-on milestone.
  *
- * Quality bar (per MCR-Windows-Inline-Hooking.milestones.org §Quality
- * bars #1, #6): no silent truncation, no guessed displacements; the
+ * Quality bar (the "no event loss" and "reference-suite coverage" bars
+ * listed at the top of install_windows.c): no silent truncation, no
+ * guessed displacements; the
  * test corpus is at least as wide as Detours' CopyInstruction rel32 +
  * RIP-relative path (parity test).
  */
@@ -77,11 +79,11 @@ extern "C" {
 
 /* A 64 KB scratch arena reserved within ±2 GB of a near address.
  *
- * The arena is intentionally minimal in M50.1 — it is per-installation
- * and not shared across hooks.  M50.2 replaces it with a per-page
- * allocator shared with the trampoline allocator.  Keeping the
- * interface stable lets M50.2 swap implementations without touching
- * rel32_fixup.c. */
+ * The arena is intentionally minimal — it is per-installation and not
+ * shared across hooks.  The installer (install_windows.c) may replace
+ * it with a per-page allocator shared with the trampoline allocator.
+ * Keeping the interface stable lets the installer swap implementations
+ * without touching rel32_fixup.c. */
 typedef struct ct_thunk_arena ct_thunk_arena_t;
 
 /* Arena size: 64 KB.  Big enough for hundreds of 14-byte thunks even
@@ -97,8 +99,8 @@ typedef struct ct_thunk_arena ct_thunk_arena_t;
  * slot) are happy in any executable+writable allocation.
  *
  * On non-Windows builds this returns -1; rel32_fixup is currently a
- * Windows-only module (see length_decoder.c §VEX/EVEX rejection for
- * the same scoping). */
+ * Windows-only module (length_decoder.c, which rejects VEX/EVEX
+ * prefixes, has the same scoping). */
 int ct_thunk_arena_init(ct_thunk_arena_t *arena, uintptr_t near_addr);
 
 /* Release an arena.  Idempotent; safe to call on a zero-initialised
@@ -106,7 +108,7 @@ int ct_thunk_arena_init(ct_thunk_arena_t *arena, uintptr_t near_addr);
 void ct_thunk_arena_destroy(ct_thunk_arena_t *arena);
 
 /* Arena layout is published only so callers can stack-allocate it.
- * The fields are not part of the stable API and may change in M50.2. */
+ * The fields are not part of the stable API and may change when the installer replaces the arena. */
 struct ct_thunk_arena {
     uint8_t  *base;     /* arena start, or NULL if uninitialised */
     size_t    used;     /* bytes consumed from `base` */

@@ -1,2 +1,3 @@
 # Cross-repo siblings cloned by setup-dev-env at workspace-lock-pinned
-# revisions (see codetracer-specs/Testing/Cross-Repo-CI-Integration.md).
+# revisions: each is checked out at the revision this commit's committed
+# lock pins, so CI builds against exactly the siblings a developer had.

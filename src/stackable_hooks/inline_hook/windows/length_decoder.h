@@ -1,7 +1,7 @@
 /*
- * ct_inline_hook/length_decoder.h
+ * inline_hook/windows/length_decoder.h
  *
- * x86-64 instruction length decoder (M50.0).
+ * x86-64 instruction length decoder.
  *
  * Used by the Windows inline-hook backend to walk forward enough
  * instruction boundaries to cover an N-byte prologue overwrite (default

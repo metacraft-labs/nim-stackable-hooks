@@ -12,9 +12,9 @@
 ## dead thread and the shell wedges at its first ``fork()``: six threads in
 ## ``Wait``, no CPU, and no forked grandchild in the process tree.
 ##
-## This is NOT the ``msys-2.0.dll`` base-address collision class described
-## in ``codetracer-specs/Architecture/Hooking-Cygwin-Binaries-On-Windows.md``
-## and rebasing does not help it. The decisive measurement: a
+## This is NOT the well-known ``msys-2.0.dll`` base-address collision class
+## (another image occupies the address range the Cygwin runtime must load at,
+## and the child exits ``0xC0000020``), and rebasing does not help it. The decisive measurement: a
 ## ``CreateRemoteThread`` calling ``kernel32!GetCurrentProcessId`` -- no
 ## DLL, no section, nothing mapped -- hangs the same way, and so does
 ## ``LoadLibraryW`` of an already-mapped ``kernel32.dll``. There is no
@@ -62,9 +62,7 @@
 ## -----------
 ## The park and the borrowed-call stub exist for x86/x64 (``EB FE``, a
 ## ``CONTEXT_AMD64`` / ``CONTEXT_i386``) and for native Windows/ARM64
-## (``B .`` = ``0x14000000``, a ``CONTEXT_ARM64``; reprobuild-pm
-## spec/Monitor-Hook-Shim.md, "Windows on Arm64 install backend", approved by
-## Zahary Karadjov, 2026-11-16). Each host parks only children of its own
+## (``B .`` = ``0x14000000``, a ``CONTEXT_ARM64``). Each host parks only children of its own
 ## machine: an ARM64 host refuses an x64-emulated child, an x64 host an ARM64
 ## one. A 32-bit host cannot address a 64-bit child's PEB or thread context
 ## either, so that combination reports ``epsUnsupported`` too; it is already
@@ -87,7 +85,7 @@ type
       ## looking at a 64-bit child. The child was NEVER RESUMED and has
       ## executed nothing. Unlike `epsSetupFailed`, a remote-thread load is
       ## NOT a sound fallback: the caller's `LoadLibraryW` is of the wrong
-      ## machine too (reprobuild-pm issue 2026-11-20).
+      ## machine too: ``CreateRemoteThread`` with it fails with err=6.
     epsSetupFailed
       ## The PEB read or the entry-point patch failed. The child was NEVER
       ## RESUMED and has executed nothing -- it is still exactly as

@@ -1,12 +1,12 @@
 /*
- * ct_inline_hook/install_windows.h
+ * inline_hook/windows/install_windows.h
  *
- * Windows inline-hook backend (M50.2).
+ * Windows inline-hook backend: the installer.
  *
  * Sits on top of:
- *   - ct_inline_hook/length_decoder.{c,h}  (M50.0)  — prologue length
+ *   - length_decoder.{c,h}  — prologue length
  *     decoding via ct_ild_decode_to_cover().
- *   - ct_inline_hook/rel32_fixup.{c,h}     (M50.1)  — rel32 + RIP-rel
+ *   - rel32_fixup.{c,h}     — rel32 + RIP-rel
  *     displacement fixup via ct_rel32_fixup_prologue().
  *
  * Public API mirrors the Linux callsite-patch shape:
@@ -15,14 +15,14 @@
  *   int ct_inline_hook_uninstall(void *target);
  *
  * Implementation cites:
- *   MCR-Windows-Inline-Hooking.md §"Thread safety"   (normative)
- *   MCR-Windows-Inline-Hooking.md §"Hot-patch support" (normative)
+ *   the "Thread safety" and "Hot-patch support" design rules stated at
+ *   the top of install_windows.c
  *   Detours src/detours.cpp DetourTransactionCommitEx (thread-suspend pattern)
  *   MinHook src/hook.c EnumerateThreads/Freeze/Unfreeze (toolhelp32 pattern)
  *
  * Re-entrancy: a __declspec(thread) initial-exec TLS slot mirrors the
- * Linux convention `_ct_ap_in_handler` (see
- * codetracer-native-recorder/ct_interpose/src/ct_interpose/atomic_callsite_patch.c).
+ * Linux convention `_ct_ap_in_handler` of the native recorder's POSIX
+ * atomic call-site patcher, which this code was extracted alongside.
  * Hook bodies bracket their recording work with
  *   CT_INLINE_HOOK_ENTER();
  *   ...record...
@@ -90,8 +90,7 @@ int ct_inline_hook_install_no_suspend(void *target, void *hook,
                                       void **out_trampoline);
 
 /* Install a "record-then-continue" detour at `target` for a *noreturn*
- * (or noreturn-on-current-thread) NT syscall stub.  MW13
- * (MCR-Windows-CtMcr-Port.milestones.org).
+ * (or noreturn-on-current-thread) NT syscall stub.
  *
  * Unlike ct_inline_hook_install -- where the hook function is the
  * call target and is responsible for invoking the trampoline back to
@@ -115,15 +114,15 @@ int ct_inline_hook_install_no_suspend(void *target, void *hook,
  *   NtRaiseHardError on a terminating fault, NtContinue), the kernel
  *   walks the user-mode stack frame at SYSCALL time to snapshot DR
  *   registers, exception records, and APC state for the thread-
- *   termination bookkeeping.  The pre-MW13 design routed the syscall
+ *   termination bookkeeping.  The design before this variant routed the syscall
  *   through a Nim/C hook function whose ABI-required frame (push
  *   rbp, sub rsp, callee-saved register saves) added a frame that
  *   RtlExitUserThread had not set up -- which on the inject_dll-
  *   spawned init thread (BaseThreadInitThunk -> RtlExitUserThread
  *   is the only frame above) confused the kernel's unwinder and
  *   AVed with STATUS_ACCESS_VIOLATION inside the trampoline's JMP
- *   back to target+prologue_len ("trampoline epilog AV" in MW6
- *   Remaining item 2).
+ *   back to target+prologue_len (the "trampoline epilog AV" that
+ *   remained open after the first Windows port of the recorder).
  *
  *   The noreturn-mode trampoline does not insert any frame: the
  *   stack at the SYSCALL site is byte-identical to what

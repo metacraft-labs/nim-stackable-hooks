@@ -1,7 +1,7 @@
 /*
- * ct_inline_hook/length_decoder.c
+ * inline_hook/windows/length_decoder.c
  *
- * x86-64 instruction length decoder (M50.0).
+ * x86-64 instruction length decoder.
  *
  * Independent implementation. Tables derived from Intel(R) 64 and
  * IA-32 Architectures Software Developer's Manual Vol 2, Appendix A
@@ -18,7 +18,7 @@
  * and TsudaKageyu/minhook src/hde/hde64.c (encoded table64.h).
  *
  * The decoder is length-only: it walks prefixes, dispatches on the
- * opcode map, computes ModRM/SIB/displacement sizes per Vol 2 §2.1.5
+ * opcode map, computes ModRM/SIB/displacement sizes per Intel SDM Vol 2 §2.1.5
  * Table 2-2 (32-bit Addressing Forms with the ModR/M Byte) and Table
  * 2-3 (SIB byte), and adds the immediate bytes the opcode declares.
  *
@@ -26,8 +26,8 @@
  * fall back to int3 patching. The supported subset covers the
  * overwhelming majority of MSVC- and MinGW-generated prologues.
  *
- * VEX (C4/C5) and EVEX (62) prefixes are explicitly rejected in
- * M50.0; the prologue corpus shows no Windows DLL prologue uses them.
+ * VEX (C4/C5) and EVEX (62) prefixes are explicitly rejected by this
+ * decoder; the prologue corpus shows no Windows DLL prologue uses them.
  */
 
 #include "length_decoder.h"
@@ -350,7 +350,7 @@ int ct_ild_decode(const unsigned char *code, size_t max_len)
     if (pos >= max_len) return 0;
 
 #if CT_ILD_MODE64
-    /* ---- REX prefix (Vol 2 §2.2.1.2) ------------------------------- */
+    /* ---- REX prefix (Intel SDM Vol 2 §2.2.1.2) --------------------- */
     /* Only the last REX before the opcode takes effect; consume the
      * chain. (HDE64 only allows one but Intel says the LAST wins.) */
     while (pos < max_len && (code[pos] & 0xF0u) == 0x40u) {
@@ -364,13 +364,13 @@ int ct_ild_decode(const unsigned char *code, size_t max_len)
     (void)has_rex_w;
 #endif
 
-    /* ---- Reject VEX/EVEX prefixes outright (M50.0 limit) ----------- */
+    /* ---- Reject VEX/EVEX prefixes outright (this decoder's limit) -- */
     {
         unsigned char b = code[pos];
         if (b == 0x62 || b == 0xC4 || b == 0xC5) {
             /* In 64-bit mode all three are prefix bytes for VEX/EVEX
              * (or in 32-bit mode they were BOUND/LES/LDS, all invalid
-             * in 64-bit). Either way, reject. Vol 2 §2.3.5 / §2.6. */
+             * in 64-bit). Either way, reject. Intel SDM Vol 2 §2.3.5 / §2.6. */
             return 0;
         }
     }

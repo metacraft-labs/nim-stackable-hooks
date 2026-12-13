@@ -1,7 +1,6 @@
-## The entry park and the borrowed call on native Windows ARM64
-## (reprobuild-pm spec/Monitor-Hook-Shim.md, "Windows on Arm64 install
-## backend": "The park writes `B .` at the child's entry point and reads and
-## restores CONTEXT_ARM64").
+## The entry park and the borrowed call on native Windows ARM64: the park
+## writes `B .` at the child's entry point and reads and restores
+## CONTEXT_ARM64 (``stackable_hooks/windows_entry_park``).
 ##
 ## A real native ARM64 child (`cmd.exe /c exit 7`, which Windows on Arm ships
 ## as an ARM64 image) is created suspended, parked at its entry point, made to

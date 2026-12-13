@@ -8,7 +8,7 @@ inspection at dev `8f4d806` and candidate `d36cab8`.
 `ct_inline_hook_commit_transaction` documents in
 `src/stackable_hooks/inline_hook/windows/install_windows.h` that a failed
 commit rolls back the queue and leaves no targets modified. Its implementation
-explicitly permits partial application in the M50.2 scope: completed installs
+explicitly permits partial application in its first-version scope: completed installs
 are uninstalled, but completed uninstalls are not reinstalled. The rollback
 loop also ignores errors returned by `uninstall_locked`.
 

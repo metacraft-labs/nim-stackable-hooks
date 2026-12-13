@@ -297,8 +297,8 @@ static void each_caller_refuses(const char *scenario, int kind)
     /* ct_inline_hook_install_noreturn shares this freeze and its -4 path,
      * but it is not exercised here: at nim-stackable-hooks 88913f2 it
      * returns -4 on every call, frozen or not, because its entry stub is
-     * 40 bytes against CT_NORETURN_STUB_BYTES 30 (reprobuild-pm issue
-     * 2026-10-20-windows-noreturn-inline-hook-install-always-fails.md).
+     * 40 bytes against CT_NORETURN_STUB_BYTES 30, so the install always
+     * fails.
      * A -4 from it would pass this check without testing the freeze. */
 
     snprintf(name, sizeof(name), "%s: ct_inline_hook_commit_transaction", scenario);

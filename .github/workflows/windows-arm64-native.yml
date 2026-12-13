@@ -3,8 +3,8 @@ name: Windows ARM64 native tests
 # The Windows on Arm tests, built and run as native ARM64 images on the fleet's
 # ARM64 Windows class. `ci-reprobuild.yml`'s windows-arm64 leg cannot be that
 # lane yet: it builds x64 under emulation (`WINDOWS_DIY_ARCH_OVERRIDE: x64`)
-# until a native Nim prefix exists, and reprobuild-pm
-# spec/Distribution-And-Packaging.md section 7.1 does not accept emulation as
+# until a native Nim prefix exists, and a test that ran under x64 emulation
+# says nothing about the ARM64 code paths, so emulation does not count as
 # arm64 coverage. What the script builds, with which pinned toolchain, and why
 # the Nim code generator may run emulated while no tested image does, is in
 # scripts/windows-arm64-native-tests.ps1.

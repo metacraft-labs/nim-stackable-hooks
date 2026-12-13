@@ -1,4 +1,4 @@
-## Acceptance test from MCR-OS-Interposition.status.org M0 verification:
+## Acceptance test of the core dispatch contract:
 ##
 ##   test_hook_registry_priority_order — Register 5 hooks with different
 ##   priorities; verify dispatch calls them in priority order.

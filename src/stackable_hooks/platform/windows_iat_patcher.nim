@@ -313,20 +313,20 @@ when defined(windows):
 
     return firstOriginal
 
-  # --- MW8 (MCR-Windows-CtMcr-Port): IAT-patch registry + retroactive unpatch ─
+  # --- IAT-patch registry + retroactive unpatch on CLR load ──────────────────
   #
-  # MW7 closed the documented kernel32-IAT-vs-NTDLL-inline-detour
-  # recursion class via defensive wrap, but a separate AV remains on
-  # .NET CLR targets when the full hook surface is armed.  MW8's fix is
+  # Wrapping the kernel32 sync functions in enterHook/exitHook (the
+  # kernel32 sync-function wrap) closed the kernel32-IAT-vs-NTDLL-inline-
+  # detour recursion class, but a separate AV remains on .NET CLR targets
+  # when the full hook surface is armed.  The fix here is
   # to UNPATCH every IAT slot we patched, after the CLR loads --
   # detected via the LdrLoadDll inline detour.  Once unpatched, the
   # kernel32 IAT entries hold the REAL function pointer, so the CLR's
   # internal IAT cache stays consistent.  NT-level inline detours
   # remain installed at the function body, so NT syscalls (including
-  # those the CLR makes) still record.  See:
-  #   MCR-Windows-CtMcr-Port.milestones.org §MW8
-  #   MCR-Windows-Inline-Hooking.md §"Approach 1" (the original CLR-AV
-  #   class this closes the door on)
+  # those the CLR makes) still record.  This also closes the door on
+  # the original CLR-AV class of patching kernel32 IATs while the CLR
+  # caches their contents.
   #
   # To unpatch we must know the IAT SLOT address, not just the original
   # function pointer.  ``patchIATInModule`` returns only the original
@@ -364,7 +364,7 @@ when defined(windows):
     ## BEFORE the count is published so a concurrent reader sees a
     ## consistent record.  In practice the writer is single-threaded
     ## (the init-time installIATHooks pass + the LdrLoadDll detour
-    ## which holds the M50.2 re-entrancy guard), but the interlocked
+    ## which holds the inline-hook installer's re-entrancy guard), but the interlocked
     ## append future-proofs against parallel installs.
     let idx = InterlockedIncrement32(addr gIatPatchRecordCount) - 1
     if idx < 0 or idx >= MaxIatPatchRecords:
@@ -383,7 +383,7 @@ when defined(windows):
                                 hookFunc: pointer): pointer =
     ## Same as ``patchIATInModule`` but also records the patch into
     ## ``gIatPatchRecords`` so ``retroactiveIatUnpatch`` can restore
-    ## the original pointer later (MW8).
+    ## the original pointer later (the CLR retroactive unpatch).
     let dosHeader = cast[ptr ImageDosHeader](moduleBase)
     if dosHeader.e_magic != IMAGE_DOS_SIGNATURE:
       return nil
@@ -440,7 +440,7 @@ when defined(windows):
                 cast[LPVOID](iatEntryAddr),
                 uint(sizeof(pointer)),
                 oldProtect, addr dummy)
-              # Record the patch so MW8 retroactive-unpatch can find it.
+              # Record the patch so the retroactive unpatch can find it.
               recordIatPatch(moduleBase, targetDll, funcName,
                              iatEntryAddr, originalFunc, hookFunc)
               return originalFunc
@@ -453,7 +453,7 @@ when defined(windows):
                                   hookFunc: pointer): pointer =
     ## Tracked variant of ``patchIATAllModules`` -- patches every
     ## loaded module's IAT and records each patch into the registry
-    ## so MW8's retroactive-unpatch can restore the originals on CLR
+    ## so the retroactive unpatch can restore the originals on CLR
     ## load.  Returns the first original function pointer found, or
     ## nil if none.
     let hProcess = GetCurrentProcess()
@@ -476,15 +476,15 @@ when defined(windows):
         firstOriginal = original
     return firstOriginal
 
-  # MW8: list of function names whose IAT entries must be unpatched
-  # when the CLR loads.  These are the kernel32 sync hooks whose
-  # interaction with the .NET CLR's IAT cache + NTDLL inline detours
-  # provoked the residual AV (after MW7 closed the documented recursion
-  # class).  The 9 names mirror the kernel32 sync set MW7 wrapped in
-  # exports_windows.nim.  Plus 2 critical-section variants whose IAT
-  # hooks compound the same hazard.  Plus the other sync hooks that
-  # are bracketed by enterHook/exitHook in the MW7 wrap.  See
-  # MCR-Windows-CtMcr-Port.milestones.org §MW8 -- the full
+  # The function names whose IAT entries must be unpatched when the
+  # CLR loads.  These are the kernel32 sync hooks whose interaction
+  # with the .NET CLR's IAT cache + NTDLL inline detours provoked the
+  # residual AV (after the kernel32 sync-function wrap closed the
+  # documented recursion class).  The 9 names mirror the kernel32 sync
+  # set that wrap covers in the recorder's kernel32 export hooks.  Plus
+  # 2 critical-section variants whose IAT hooks compound the same
+  # hazard.  Plus the other sync hooks that the wrap brackets by
+  # enterHook/exitHook.  Together they make up the
   # "kernel32/kernelbase recursion class".
   const ClrUnpatchFuncNames* = [
     cstring"EnterCriticalSection",
@@ -506,7 +506,7 @@ when defined(windows):
   ]
 
   proc isUnpatchableForClr*(funcName: cstring): bool =
-    ## Returns true if ``funcName`` is in the MW8 CLR-unpatch set.
+    ## Returns true if ``funcName`` is in the CLR-unpatch set.
     for n in ClrUnpatchFuncNames:
       if cStrEq(funcName, n):
         return true
@@ -515,41 +515,41 @@ when defined(windows):
   var gRetroactiveUnpatchFires* {.global.}: int64 = 0
     ## Diagnostic counter -- incremented once per successful retroactive
     ## IAT unpatch.  Exposed via ``ctIatRetroactiveUnpatchFires()`` for
-    ## the MW8 ``test_iat_unpatch_clr_load`` test.
+    ## the ``test_iat_unpatch_clr_load`` test.
 
-  # MW67 (MCR-Windows-CtMcr-Port, 2026-06-02) -- diagnostic counter for
+  # Late-unpatch diagnostic (added 2026-06-02) -- counter for
   # the NUMBER OF CALLS to ``retroactiveIatUnpatch`` (distinct from the
   # pre-existing ``gRetroactiveUnpatchFires`` which counts INDIVIDUAL
-  # IAT SLOTS unpatched).  The per-call counter lets the MW67 sampler
+  # IAT SLOTS unpatched).  The per-call counter lets the late-unpatch sampler
   # distinguish:
   #   - call-count == 0  --> ``hLdrLoadDll`` never fired with a CLR
   #     module name (or the entire detour never fired).
   #   - call-count >= 1, slot-count == 0 --> the unpatch ran but found
-  #     no slots to restore (MW8 single-shot guard already fired, or
+  #     no slots to restore (the unpatch's single-shot guard already fired, or
   #     the per-module IAT records are empty).
-  #   - call-count >= 1, slot-count > 0  --> MW8 ran normally; the
+  #   - call-count >= 1, slot-count > 0  --> the unpatch ran normally; the
   #     downstream cause of the cascade must lie elsewhere (outcome iii).
   var gMw8UnpatchCalls* {.global.}: int64 = 0
     ## Diagnostic counter -- incremented once per CALL to
     ## ``retroactiveIatUnpatch`` regardless of how many slots it ended
     ## up restoring.  Exposed via ``ctIatRetroactiveUnpatchCalls()`` for
-    ## the MW67 ``mw67-late`` sampler in
-    ## ``ldrloaddll_detour_windows.nim``.
+    ## the late-unpatch ``mw67-late`` sampler in the recorder's
+    ## ``LdrLoadDll`` detour.
 
   proc InterlockedIncrement64Iat(addend: ptr int64): int64
     {.importc: "_InterlockedIncrement64", header: "<intrin.h>".}
 
   proc ctIatRetroactiveUnpatchFires*(): uint64 {.exportc, cdecl.} =
-    ## Exported counter accessor for the MW8 unpatch test.
+    ## Exported counter accessor for the retroactive-unpatch test.
     uint64(gRetroactiveUnpatchFires)
 
   proc ctIatRetroactiveUnpatchCalls*(): uint64 {.exportc, cdecl.} =
-    ## MW67 exported accessor -- per-call counter for
+    ## Late-unpatch diagnostic accessor -- per-call counter for
     ## ``retroactiveIatUnpatch``.  See ``gMw8UnpatchCalls`` doc-comment.
     uint64(gMw8UnpatchCalls)
 
   proc retroactiveIatUnpatch*(reasonTag: cstring = nil): int32 {.discardable.} =
-    ## MW8 — restore the original function pointer in every IAT slot
+    ## Retroactive unpatch — restore the original function pointer in every IAT slot
     ## we patched whose ``funcName`` is in the CLR-unpatch set.  Called
     ## from the LdrLoadDll inline detour when a CLR module loads --
     ## the CLR is now resident, will resolve its IAT entries through
@@ -565,7 +565,7 @@ when defined(windows):
     ##
     ## Returns the number of unpatched entries (for diagnostic
     ## reporting via the recorder log; caller may ignore).
-    # MW67 (MCR-Windows-CtMcr-Port, 2026-06-02): increment per-call
+    # Late-unpatch diagnostic: increment per-call
     # counter at the very top of the body, BEFORE any early-return,
     # so the sampler distinguishes "called and found nothing" from
     # "never called".
@@ -601,7 +601,7 @@ when defined(windows):
       inc unpatched
       discard InterlockedIncrement64Iat(addr gRetroactiveUnpatchFires)
     if reasonTag != nil:
-      discard  # reasonTag may be used by the logger upstream (see ldrloaddll_detour_windows.nim)
+      discard  # reasonTag may be used by the logger upstream (see the recorder's LdrLoadDll detour)
     return unpatched
 
   type

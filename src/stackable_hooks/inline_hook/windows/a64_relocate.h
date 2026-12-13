@@ -1,11 +1,10 @@
 /*
- * ct_inline_hook/a64_relocate.h
+ * inline_hook/windows/a64_relocate.h
  *
  * AArch64 instruction relocation and branch encoding for the Windows on Arm64
  * inline-hook backend.
  *
- * Contract: reprobuild-pm spec/Monitor-Hook-Shim.md, "Windows on Arm64 install
- * backend" (approved by Zahary Karadjov, 2026-11-16). The ARM64 install writes
+ * Contract of the Windows on Arm64 install backend: the ARM64 install writes
  * ONE instruction at the target -- `B <forwarding stub>` -- so exactly one
  * original instruction is displaced into the trampoline. This module turns
  * that instruction into code that behaves identically at a different address.

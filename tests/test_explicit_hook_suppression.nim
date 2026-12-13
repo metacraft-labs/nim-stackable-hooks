@@ -5,9 +5,9 @@
 ## public API.
 ##
 ## The distinction under test is load-bearing for ct_interpose. Two of its
-## Windows gates (``threadCreateReplayAllowedEW`` in exports_windows.nim,
-## ``threadCreateReplayAllowedNtdll`` and friends in
-## ``ntdll_detours_windows.nim``) deliberately do NOT use ``hooksAllowed``:
+## Windows gates (``threadCreateReplayAllowedEW`` in its kernel32 export
+## hooks, ``threadCreateReplayAllowedNtdll`` and friends in its ntdll
+## detours) deliberately do NOT use ``hooksAllowed``:
 ## they can legitimately be reached while an outer hook holds the depth
 ## counter above zero, and they bracket their own bodies with
 ## enterHook/exitHook. What they must still reject is a thread that was

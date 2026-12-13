@@ -1,28 +1,28 @@
 /*
- * ct_inline_hook/install_windows.c
+ * inline_hook/windows/install_windows.c
  *
- * Windows inline-hook backend (M50.2).
+ * Windows inline-hook backend: the installer.
  *
  * Implements ct_inline_hook_install / ct_inline_hook_uninstall, the
  * primitive that the higher-level recorder code uses to detour any
  * function body in the process.  Sits on top of:
  *
- *   length_decoder.{c,h}  (M50.0) -- prologue length decoding
- *   rel32_fixup.{c,h}     (M50.1) -- rel32 / RIP-rel fixup
+ *   length_decoder.{c,h}  -- prologue length decoding
+ *   rel32_fixup.{c,h}     -- rel32 / RIP-rel fixup
  *
- * Normative spec citations:
+ * Design rules this file follows (the labels are cited by the code
+ * blocks below as install_windows.c "Thread safety" etc.):
  *
- *   MCR-Windows-Inline-Hooking.md
- *     §"Thread safety"   -- "Use SuspendThread on all other threads
- *                           before patching (Detours pattern). Prevents
- *                           any thread from executing partially-written
- *                           instructions."
- *     §"Hot-patch support" -- the two-short-jump sequence used when the
+ *     "Thread safety"   -- Use SuspendThread on all other threads
+ *                           before patching (Detours pattern). This
+ *                           prevents any thread from executing
+ *                           partially-written instructions.
+ *     "Hot-patch support" -- the two-short-jump sequence used when the
  *                           target begins with 8B FF (mov edi, edi) and
  *                           is preceded by 5x CC.
- *     §"Trampoline"      -- "Save the displaced prologue bytes, execute
+ *     "Trampoline"      -- Save the displaced prologue bytes, execute
  *                           hook logic, then jump to original + N to
- *                           continue the real function."
+ *                           continue the real function.
  *
  * Reference implementations:
  *   - microsoft/Detours    src/detours.cpp  DetourTransactionCommitEx
@@ -32,17 +32,16 @@
  *                                          Unfreeze (Toolhelp32 thread
  *                                          enumeration pattern)
  *
- * Quality bars (MCR-Windows-Inline-Hooking.milestones.org §Quality):
- *   #1 No event loss: re-entrancy guard routes nested calls through the
- *      trampoline instead of dropping them.
- *   #2 No silent failure: install returns negative error codes; tests
- *      check for them, not just "non-zero status".
- *   #3 Production-ready code: cite the spec sections above in comments
- *      at the corresponding code blocks.
- *   #6 Reference-suite coverage: tests in
- *      ct_interpose/tests/test_inline_hook_minhook_public_api_parity.nim
- *      and test_inline_hook_detours_sample_parity.nim cover every
- *      scenario the reference suites exercise.
+ * Quality bars this backend is held to:
+ *   - No event loss: re-entrancy guard routes nested calls through the
+ *     trampoline instead of dropping them.
+ *   - No silent failure: install returns negative error codes; tests
+ *     check for them, not just "non-zero status".
+ *   - Each code block names the design rule above that it implements.
+ *   - Reference-suite coverage: the recorder this code was extracted
+ *     from carries parity tests against the MinHook public API and the
+ *     Detours samples, covering every scenario those reference suites
+ *     exercise.
  */
 
 #include "install_windows.h"
@@ -50,8 +49,7 @@
 #include "rel32_fixup.h"
 #include "a64_relocate.h"
 
-/* Windows on Arm64 (reprobuild-pm spec/Monitor-Hook-Shim.md, "Windows on Arm64
- * install backend", approved by Zahary Karadjov, 2026-11-16). The registry,
+/* Windows on Arm64 install backend. The registry,
  * trampoline pages, thread freeze and transactions below are shared; what
  * differs is the patch (one `B <stub>` instead of `JMP rel32`), its reach
  * (+/-128 MB instead of +/-2 GB), the absence of a hot-patch shape, and the
@@ -99,8 +97,9 @@ int ct_inline_hook_transaction_capacity(void) { return 0; }
 
 /* ---- Re-entrancy TLS guard ---------------------------------------
  *
- * Mirrors the Linux convention `_ct_ap_in_handler` in
- * codetracer-native-recorder/ct_interpose/src/ct_interpose/atomic_callsite_patch.c.
+ * Mirrors the Linux convention `_ct_ap_in_handler` of the native
+ * recorder's POSIX atomic call-site patcher, which this code was
+ * extracted alongside.
  *
  * On Windows the analogue of GCC's `__attribute__((tls_model("initial-exec")))`
  * is MSVC's `__declspec(thread)` storage, which compiles to a direct
@@ -109,7 +108,8 @@ int ct_inline_hook_transaction_capacity(void) { return 0; }
  * goes through the dynamic TLS allocator -- still safe (the access
  * doesn't dispatch back through our hooks).
  *
- * Per MCR-Windows-Inline-Hooking.md §"Thread safety": the re-entrancy
+ * Per the "Thread safety" design rule at the top of this file
+ * (install_windows.c): the re-entrancy
  * guard exists so a hook body that calls a hooked target via the
  * recorder (e.g. recorder writes to a file -> WriteFile is hooked ->
  * hook body wants to record the write -> recorder calls WriteFile ->
@@ -441,7 +441,7 @@ static ct_tramp_page_t *find_owning_page(uint8_t *slot)
 
 /* ---- Thread-suspend orchestration --------------------------------
  *
- * Per MCR-Windows-Inline-Hooking.md §"Thread safety":
+ * Per the "Thread safety" design rule at the top of install_windows.c:
  *   "Use SuspendThread on all other threads before patching (Detours
  *    pattern). Prevents any thread from executing partially-written
  *    instructions."
@@ -930,8 +930,8 @@ int ct_inline_hook_commit_transaction(void)
 
     /* Roll back on failure: uninstall any installs we performed, and
      * we can't easily re-install uninstalls (the trampoline pointer
-     * the caller passed in is gone).  For simplicity in this M50.2
-     * scope, an aborted commit may leave a partial application -- the
+     * the caller passed in is gone).  For simplicity in this first
+     * version of the installer, an aborted commit may leave a partial application -- the
      * test for tryman (transaction abort) explicitly uses
      * ct_inline_hook_abort_transaction(), not a commit failure. */
     if (rc != 0) {
@@ -1048,7 +1048,7 @@ static int install_locked(void *target, void *hook, void **out_trampoline)
     CT_DBG("[ct_inline_hook] hotpatch=%d\n", hotpatch);
 
     if (hotpatch) {
-        /* MCR-Windows-Inline-Hooking.md §"Hot-patch support":
+        /* The "Hot-patch support" design rule (top of install_windows.c):
          *
          *   CC CC CC CC CC    ; 5 bytes padding
          *   8B FF             ; mov edi, edi (entry point)
@@ -1294,7 +1294,7 @@ static int uninstall_locked(void *target)
     /* Don't VirtualFree the trampoline slot -- it lives inside a
      * shared 64 KB page that may host other hooks.  The bump
      * allocator never reclaims slots; the page reclaims when the
-     * recorder unloads.  Acceptable for M50.2's expected hook count
+     * recorder unloads.  Acceptable for this installer's expected hook count
      * (tens, not thousands per process). */
     free_hook(entry);
     return 0;
@@ -1347,9 +1347,7 @@ int ct_inline_hook_install_no_suspend(void *target, void *hook,
     return rc;
 }
 
-/* MW13 (MCR-Windows-CtMcr-Port.milestones.org).
- *
- * Noreturn-syscall install variant.  Emits a *different* trampoline
+/* Noreturn-syscall install variant.  Emits a *different* trampoline
  * shape from ct_inline_hook_install: instead of routing the 5-byte
  * JMP rel32 to a hook function (Nim/C, with its own stack frame),
  * the 5-byte JMP rel32 lands directly on a small piece of generated
@@ -1372,7 +1370,7 @@ int ct_inline_hook_install_no_suspend(void *target, void *hook,
  * RtlExitUserThread and the SYSCALL -- the kernel's thread-
  * termination unwinder sees exactly the stack frame it expects.
  *
- * Pre-MW13, the noreturn syscall (NtTerminateThread of NtCurrentThread)
+ * Before this variant existed, the noreturn syscall (NtTerminateThread of NtCurrentThread)
  * was hooked via ct_inline_hook_install with a Nim hook function
  * that called the trampoline at the end.  The Nim function's
  * ABI-required prologue/epilog (push rbp, sub rsp, save callee-saved
@@ -1382,7 +1380,7 @@ int ct_inline_hook_install_no_suspend(void *target, void *hook,
  * frame is the only one above the syscall), the kernel's stack
  * unwinder observed the extra frame and AVed with
  * STATUS_ACCESS_VIOLATION during the thread-termination cleanup.
- * Worked around with CT_SKIP_NTDLL_TERMINATE_THREAD=1 pre-MW13; this
+ * Worked around with CT_SKIP_NTDLL_TERMINATE_THREAD=1 until then; this
  * variant retires that env var.
  *
  * Trampoline layout for the noreturn variant:
@@ -1689,7 +1687,7 @@ int ct_inline_hook_install_noreturn(void *target, void *record_callback,
 
     if (g_txn.active && g_txn.owner_tid == GetCurrentThreadId()) {
         /* Queueing a noreturn install inside a transaction is not
-         * supported.  MW13's single client (NtTerminateThread) does
+         * supported.  This variant's single client (NtTerminateThread) does
          * not batch; if a future caller needs it, add a `noreturn`
          * flag to ct_queued_op_t. */
         LeaveCriticalSection(&g_hooks_cs);

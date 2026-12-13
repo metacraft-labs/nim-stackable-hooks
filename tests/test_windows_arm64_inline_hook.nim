@@ -1,5 +1,5 @@
-## The Windows on Arm64 inline-hook backend, live (reprobuild-pm
-## spec/Monitor-Hook-Shim.md, "Windows on Arm64 install backend").
+## The Windows on Arm64 inline-hook backend, live (``install_windows.c`` and
+## ``a64_relocate.c`` under ``inline_hook/windows``).
 ##
 ## The C fixture writes real ARM64 functions into executable pages -- one per
 ## PC-relative first-instruction form the backend relocates -- and hooks them,

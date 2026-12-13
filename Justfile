@@ -36,7 +36,7 @@ check-cross-targets:
     nim c -r tests/test_cross_target_compile.nim
 
 # Lint all files
-lint: lint-nix
+lint: lint-nix lint-private-references
 
 # Format all files
 format: format-nix
@@ -44,6 +44,11 @@ format: format-nix
 # Internal lint recipes
 lint-nix:
     nixfmt --check flake.nix
+
+# nim-stackable-hooks is public: no file may cite a private repository, its
+# specifications, plans or issues. State the reason in place instead.
+lint-private-references:
+    bash scripts/check_private_references.sh
 
 # Internal format recipes
 format-nix:

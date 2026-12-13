@@ -164,8 +164,8 @@ suite "linux image code ranges":
     check r.diagnostic == licrOk
     check r.ranges.len == 0
     # And a mapping that starts mid-way through .text clips its start.
-    let m2 = fileMapping(path, 0x7f0000001300'u, 0x7f0000003000'u, 0x1300)
-    let r2 = linuxImageCodeRanges(m2)
+    let midMapping = fileMapping(path, 0x7f0000001300'u, 0x7f0000003000'u, 0x1300)
+    let r2 = linuxImageCodeRanges(midMapping)
     check r2.diagnostic == licrOk
     check r2.ranges == @[LinuxAddressRange(start: 0x7f0000001300'u,
                                            stop: 0x7f0000001500'u)]
@@ -267,8 +267,8 @@ suite "linux image code ranges":
     var wrappingSegment = syntheticElf()
     put64(wrappingSegment, 0x40 + 8, 0)                        # p_offset
     put64(wrappingSegment, 0x40 + 32, high(uint64) - 0x100)    # p_filesz
-    let m0 = syntheticMapping(0x7f0000000000'u, 0x7f0000004000'u, 0)
-    check linuxImageCodeRangesFromReader(m0, 42, readerOver(wrappingSegment)).diagnostic ==
+    let zeroMapping = syntheticMapping(0x7f0000000000'u, 0x7f0000004000'u, 0)
+    check linuxImageCodeRangesFromReader(zeroMapping, 42, readerOver(wrappingSegment)).diagnostic ==
       licrMalformed
 
   test "live: this executable's own code mapping holds the test's functions":

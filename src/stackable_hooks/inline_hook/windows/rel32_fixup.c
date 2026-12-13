@@ -1,17 +1,17 @@
 /*
- * ct_inline_hook/rel32_fixup.c
+ * inline_hook/windows/rel32_fixup.c
  *
- * x86-64 rel32 / RIP-relative displacement fixup (M50.1).
+ * x86-64 rel32 / RIP-relative displacement fixup.
  *
  * Independent implementation.  Tables and ModRM/SIB sizing derived
  * from Intel(R) 64 and IA-32 Architectures Software Developer's
- * Manual Vol 2, specifically:
+ * Manual Vol 2 (the Intel SDM), specifically:
  *
  *   Appendix A   Opcode Maps (which 1-byte opcodes have a ModR/M)
- *   §2.1.5       ModR/M and SIB byte format
+ *   SDM §2.1.5   ModR/M and SIB byte format
  *                Table 2-2  32/64-bit addressing forms with ModR/M
  *                Table 2-3  32/64-bit SIB byte
- *   §2.2.1.6     RIP-relative addressing (mod=00, rm=101, no SIB)
+ *   SDM §2.2.1.6 RIP-relative addressing (mod=00, rm=101, no SIB)
  *
  * Reference oracle for the rel32 + RIP-relative subset:
  * microsoft/Detours src/disasm.cpp — see AdjustTarget() around
@@ -546,7 +546,7 @@ static int fixup_one_insn(const uint8_t *orig_bytes,
          *
          * Instead we keep the in-place contract and refuse: callers
          * who hit this should re-allocate the trampoline closer to
-         * the target.  M50.2's per-page trampoline allocator picks
+         * the target.  install_windows.c's per-page trampoline allocator picks
          * pages within ±2 GB of the target, so this case is rare in
          * practice.  Surface failure rather than mis-fixup. */
         return -2;

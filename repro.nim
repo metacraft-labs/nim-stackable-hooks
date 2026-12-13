@@ -1,15 +1,16 @@
 ## Reprobuild project file for nim-stackable-hooks.
 ##
-## **Typed-Cross-Project-Deps rollout, repo #1 (Wave-0 leaf).** This is a
-## pure-Nim leaf library — the cross-platform stackable-hooks framework
+## **A leaf of the workspace's typed cross-project dependency graph.** This
+## is a pure-Nim leaf library — the cross-platform stackable-hooks framework
 ## (LD_PRELOAD / DYLD interpose / Windows IAT+inline-hook primitives) that
 ## io-mon's monitor shim and reprobuild's ``test-fixtures`` edge consume. It
 ## has NO in-scope sibling build dependencies of its own, so the ``uses:``
 ## block is just the toolchain floor and there is no ``uses: "<sibling>"``
 ## edge.
 ##
-## A Mode 1 / Mode 3 hybrid (per
-## ``reprobuild-specs/Three-Mode-Convention-System.md``) modelled on the
+## A Mode 1 / Mode 3 hybrid (the modes are described in Reprobuild's public
+## guide, https://github.com/metacraft-labs/reprobuild/blob/dev/docs/user-guide/three-modes.md)
+## modelled on the
 ## canonical ``runquota/repro.nim`` / ``codetracer-trace-format-nim/repro.nim``
 ## recipes:
 ##
@@ -25,8 +26,9 @@
 ## * Emits, per test file in the corpus, a BUILD edge
 ##   (``buildNimUnittest.build``) that compiles ``build/test-bin/<stem>`` and
 ##   an EXECUTE edge (``edge.testBinary.run``) that runs it — the two-edge
-##   test template from ``reprobuild-specs/Package-Model.md`` §"The test
-##   template", exactly as reprobuild's own ``repro.nim`` does it. The BUILD
+##   test template, exactly as reprobuild's own ``repro.nim`` does it:
+##   compiling and running are separate cached edges, so a passing test is
+##   not re-run until its binary changes. The BUILD
 ##   halves collect into ``test-builds`` and the EXECUTE halves into ``test``
 ##   so ``repro build test`` / ``repro test`` materialise the runnable
 ##   closure.
@@ -114,7 +116,7 @@ package stackable_hooks:
     task "bump-version", command = "nim r scripts/bump_version.nim", description = "Bump version number"
 
   build:
-    # Two-edge test template (Package-Model.md §"The test template"): one
+    # Two-edge test template (see the header comment): one
     # compile-only BUILD edge + one EXECUTE edge per test file. BUILD halves
     # collect into ``test-builds`` (compile-only verification); EXECUTE
     # halves collect into ``test`` so ``repro test`` / ``repro build test``

@@ -18,8 +18,10 @@ from the prepared-page startup stall and from Gosti's measured hook latency.
 
 ## Expected
 
-The [existing preparation requirements](2026-09-30-windows-arm-compiler-startup-stalls-in-hook-transaction.md)
-preserve original protection transitions and each region's own protection.
+The preparation requirements of the Windows ARM compiler startup-stall
+record (closed as fixed in `5afbfd1`; read it with `git show 5afbfd1^ --
+issues`) preserve original protection transitions and each region's own
+protection.
 The same ownership requirement applies after the actual patch write.
 [VirtualProtect's contract](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualprotect)
 says that the old-protection output describes the first page only, while every

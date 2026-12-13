@@ -1,0 +1,9 @@
+# This repository declares no editor conventions of its own. `root = true`
+# stops the lookup here: a checkout that sits inside a larger directory tree
+# (a multi-repository workspace, say) must not inherit that tree's
+# `.editorconfig`, whose rules (CRLF for PowerShell, indents in multiples of
+# two for C) were written for other repositories and would make the
+# editorconfig-checker pre-commit hook judge this one by them. A fresh clone,
+# as CI checks it, sees no `.editorconfig` at all; this keeps every checkout
+# judged the same way.
+root = true

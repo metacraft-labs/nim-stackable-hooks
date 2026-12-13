@@ -103,12 +103,12 @@
 #               refuses any page of the listing or lists no such name, the
 #               line says which and this rule is skipped: a partial list is
 #               never reported as checked.
-#   id          a private plan's milestone or requirement id: `M13`,
-#               `M50.2`, `M9.R.4`, the lower-case tags derived from them
-#               (`m9r66`, in file and variable names), and the milestone
-#               families of the private plans this repository's code was
-#               built or extracted under (`MW8`, `M-FW-3H`, `MFW0`, `WA-M4`,
-#               `W1(c)`, ...). Say what the milestone delivered or what the
+#   id          a private plan's milestone or requirement id: `M<n>`,
+#               `M<n>.<n>`, `M<n>.R.<n>`, the lower-case tags derived from
+#               them (`m<n>r<n>`, in file and variable names), and the
+#               milestone families of the private plans this repository's
+#               code was built or extracted under (`MW<n>`, `M-FW-<n><X>`,
+#               `MFW<n>`, `WA-M<n>`, `W<n>(c)`, ...). Say what the milestone delivered or what the
 #               requirement demands instead. An Apple chip (`Apple M3 Max`,
 #               `an M1 Mac`, `M2 Pro`) is a product name, not a plan id, and
 #               SVG path data is not prose. A bare `W<n>` is not matched: it

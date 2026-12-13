@@ -127,7 +127,8 @@
                 pkgs.git
                 # `just lint` lists the organisation's private repositories and
                 # planning documents through the GitHub API, so that it can
-                # refuse any citation of them (scripts/check_private_references.sh).
+                # refuse any citation of them
+                # (scripts/check_private_references.sh).
                 pkgs.gh
                 pkgs.nixfmt
               ];

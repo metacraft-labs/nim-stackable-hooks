@@ -108,7 +108,8 @@ int ct_thunk_arena_init(ct_thunk_arena_t *arena, uintptr_t near_addr);
 void ct_thunk_arena_destroy(ct_thunk_arena_t *arena);
 
 /* Arena layout is published only so callers can stack-allocate it.
- * The fields are not part of the stable API and may change when the installer replaces the arena. */
+ * The fields are not part of the stable API and may change when the installer
+ * replaces the arena. */
 struct ct_thunk_arena {
     uint8_t  *base;     /* arena start, or NULL if uninitialised */
     size_t    used;     /* bytes consumed from `base` */

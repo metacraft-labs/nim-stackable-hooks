@@ -931,8 +931,8 @@ int ct_inline_hook_commit_transaction(void)
     /* Roll back on failure: uninstall any installs we performed, and
      * we can't easily re-install uninstalls (the trampoline pointer
      * the caller passed in is gone).  For simplicity in this first
-     * version of the installer, an aborted commit may leave a partial application -- the
-     * test for tryman (transaction abort) explicitly uses
+     * version of the installer, an aborted commit may leave a partial
+     * application -- the test for tryman (transaction abort) explicitly uses
      * ct_inline_hook_abort_transaction(), not a commit failure. */
     if (rc != 0) {
         for (size_t i = 0; i < completed; i++) {
@@ -1370,18 +1370,17 @@ int ct_inline_hook_install_no_suspend(void *target, void *hook,
  * RtlExitUserThread and the SYSCALL -- the kernel's thread-
  * termination unwinder sees exactly the stack frame it expects.
  *
- * Before this variant existed, the noreturn syscall (NtTerminateThread of NtCurrentThread)
- * was hooked via ct_inline_hook_install with a Nim hook function
- * that called the trampoline at the end.  The Nim function's
- * ABI-required prologue/epilog (push rbp, sub rsp, save callee-saved
- * regs, restore-and-ret) added a frame between RtlExitUserThread and
- * the SYSCALL.  On the inject_dll-spawned init thread
- * (BaseThreadInitThunk -> RtlExitUserThread, where the RtlExitUserThread
- * frame is the only one above the syscall), the kernel's stack
- * unwinder observed the extra frame and AVed with
- * STATUS_ACCESS_VIOLATION during the thread-termination cleanup.
- * Worked around with CT_SKIP_NTDLL_TERMINATE_THREAD=1 until then; this
- * variant retires that env var.
+ * Before this variant existed, the noreturn syscall (NtTerminateThread of
+ * NtCurrentThread) was hooked via ct_inline_hook_install with a Nim hook
+ * function that called the trampoline at the end.  The Nim function's
+ * ABI-required prologue/epilog (push rbp, sub rsp, save callee-saved regs,
+ * restore-and-ret) added a frame between RtlExitUserThread and the SYSCALL.  On
+ * the inject_dll-spawned init thread (BaseThreadInitThunk -> RtlExitUserThread,
+ * where the RtlExitUserThread frame is the only one above the syscall), the
+ * kernel's stack unwinder observed the extra frame and AVed with
+ * STATUS_ACCESS_VIOLATION during the thread-termination cleanup. Worked around
+ * with CT_SKIP_NTDLL_TERMINATE_THREAD=1 until then; this variant retires that
+ * env var.
  *
  * Trampoline layout for the noreturn variant:
  *

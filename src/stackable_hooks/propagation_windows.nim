@@ -341,13 +341,13 @@ type
     ioUnsupportedMachine
       ## No shim of this process can serve the child's machine
       ## (``windows_injector.machineGate``, the "machine gate" of
-      ## ``stackable_hooks/windows_machine``): an ARM64 child of an x64 shim, an x86 or x64 child
-      ## of an ARM64 one, or a hybrid ARM64X image that an x64 parent started
-      ## in x64 mode, where the x64 park times out and the remote-thread load
-      ## fails with err=5 (measured on Windows on Arm). The child was neither
-      ## parked nor written to: it is exactly as ``CreateProcessW`` left it
-      ## and runs unmonitored once resumed. ``InjectionReport.machineGate``
-      ## says which machines were seen.
+      ## ``stackable_hooks/windows_machine``): an ARM64 child of an x64 shim, an
+      ## x86 or x64 child of an ARM64 one, or a hybrid ARM64X image that an x64
+      ## parent started in x64 mode, where the x64 park times out and the
+      ## remote-thread load fails with err=5 (measured on Windows on Arm). The
+      ## child was neither parked nor written to: it is exactly as
+      ## ``CreateProcessW`` left it and runs unmonitored once resumed.
+      ## ``InjectionReport.machineGate`` says which machines were seen.
 
   InjectionReport* = object
     ## ``injectShimIntoChildReport``'s answer: the outcome, plus how long the

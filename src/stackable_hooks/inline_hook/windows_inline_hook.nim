@@ -42,8 +42,8 @@ const inlineDir = currentSourcePath().replace("\\", "/").rsplit("/", 1)[0] & "/w
 {.compile: inlineDir & "/rel32_fixup.c".}
 {.compile: inlineDir & "/install_windows.c".}
 # Windows on Arm64 relocation (the Arm64 install backend's displaced-instruction
-# relocator, see a64_relocate.h); pure C, compiled on every Windows CPU so the x86
-# build and the ARM64 build share one source list.
+# relocator, see a64_relocate.h); pure C, compiled on every Windows CPU so the
+# x86 build and the ARM64 build share one source list.
 {.compile: inlineDir & "/a64_relocate.c".}
 
 proc inlineHookInstall*(target: pointer; hook: pointer;

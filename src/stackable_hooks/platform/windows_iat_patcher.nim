@@ -364,8 +364,8 @@ when defined(windows):
     ## BEFORE the count is published so a concurrent reader sees a
     ## consistent record.  In practice the writer is single-threaded
     ## (the init-time installIATHooks pass + the LdrLoadDll detour
-    ## which holds the inline-hook installer's re-entrancy guard), but the interlocked
-    ## append future-proofs against parallel installs.
+    ## which holds the inline-hook installer's re-entrancy guard), but the
+    ## interlocked append future-proofs against parallel installs.
     let idx = InterlockedIncrement32(addr gIatPatchRecordCount) - 1
     if idx < 0 or idx >= MaxIatPatchRecords:
       # Overflow -- silently drop the record.  The patch itself still
@@ -549,15 +549,14 @@ when defined(windows):
     uint64(gMw8UnpatchCalls)
 
   proc retroactiveIatUnpatch*(reasonTag: cstring = nil): int32 {.discardable.} =
-    ## Retroactive unpatch — restore the original function pointer in every IAT slot
-    ## we patched whose ``funcName`` is in the CLR-unpatch set.  Called
-    ## from the LdrLoadDll inline detour when a CLR module loads --
-    ## the CLR is now resident, will resolve its IAT entries through
-    ## kernel32 lookups whose results we'd otherwise redirect into our
-    ## recorder body.  Restoring the originals lets the CLR's IAT
-    ## cache see the real function pointers and keeps the NTDLL inline
-    ## detours (at function-body level) firing for all callers, so the
-    ## NT-syscall recording surface is preserved.
+    ## Retroactive unpatch — restore the original function pointer in every IAT
+    ## slot we patched whose ``funcName`` is in the CLR-unpatch set.  Called
+    ## from the LdrLoadDll inline detour when a CLR module loads -- the CLR is
+    ## now resident, will resolve its IAT entries through kernel32 lookups whose
+    ## results we'd otherwise redirect into our recorder body.  Restoring the
+    ## originals lets the CLR's IAT cache see the real function pointers and
+    ## keeps the NTDLL inline detours (at function-body level) firing for all
+    ## callers, so the NT-syscall recording surface is preserved.
     ##
     ## Atomic per entry: VirtualProtect→RW, InterlockedExchangePointer,
     ## VirtualProtect→old.  Idempotent: a slot that already holds the
@@ -601,7 +600,9 @@ when defined(windows):
       inc unpatched
       discard InterlockedIncrement64Iat(addr gRetroactiveUnpatchFires)
     if reasonTag != nil:
-      discard  # reasonTag may be used by the logger upstream (see the recorder's LdrLoadDll detour)
+      # reasonTag may be used by the logger upstream (see the recorder's
+      # LdrLoadDll detour).
+      discard
     return unpatched
 
   type

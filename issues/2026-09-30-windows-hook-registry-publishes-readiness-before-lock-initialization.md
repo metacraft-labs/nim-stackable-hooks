@@ -16,8 +16,8 @@ does not wait and there is no distinct ready state.
 ## Expected
 
 The backend header states its thread-safety rules: patch operations are
-serialized and peer threads are suspended while code is written.
-Serialization of patch operations must itself be safe to enter concurrently. Microsoft's
+serialized and peer threads are suspended while code is written. Serialization
+of patch operations must itself be safe to enter concurrently. Microsoft's
 [critical-section initialization contract](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-initializecriticalsection)
 requires initialization before any thread uses the object.
 

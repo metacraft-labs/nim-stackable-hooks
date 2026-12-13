@@ -18,10 +18,10 @@
 # * Nim: the official x64 prefix (`NIM_WIN_X64_SHA256` there). Until a native
 #   ARM64 prefix is pinned it is the only pinned Windows Nim, so it runs
 #   emulated -- as a code generator only: it emits C, and the C is compiled
-#   natively for the requested machine, so no emulated code reaches a test. Every
-#   test image it produces is checked to be of the requested machine before it
-#   runs, so nothing that is tested runs emulated except the one test whose
-#   subject IS an x64 process on Windows on Arm (the x64 build of
+#   natively for the requested machine, so no emulated code reaches a test.
+#   Every test image it produces is checked to be of the requested machine
+#   before it runs, so nothing that is tested runs emulated except the one test
+#   whose subject IS an x64 process on Windows on Arm (the x64 build of
 #   test_windows_root_machine_gate, which checks that such a process never
 #   injects its x64 shim into a native ARM64 child).
 #

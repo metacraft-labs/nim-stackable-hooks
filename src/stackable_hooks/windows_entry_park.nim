@@ -14,11 +14,12 @@
 ##
 ## This is NOT the well-known ``msys-2.0.dll`` base-address collision class
 ## (another image occupies the address range the Cygwin runtime must load at,
-## and the child exits ``0xC0000020``), and rebasing does not help it. The decisive measurement: a
-## ``CreateRemoteThread`` calling ``kernel32!GetCurrentProcessId`` -- no
-## DLL, no section, nothing mapped -- hangs the same way, and so does
-## ``LoadLibraryW`` of an already-mapped ``kernel32.dll``. There is no
-## section to collide with in either case. The variable is the THREAD.
+## and the child exits ``0xC0000020``), and rebasing does not help it. The
+## decisive measurement: a ``CreateRemoteThread`` calling
+## ``kernel32!GetCurrentProcessId`` -- no DLL, no section, nothing mapped --
+## hangs the same way, and so does ``LoadLibraryW`` of an already-mapped
+## ``kernel32.dll``. There is no section to collide with in either case. The
+## variable is the THREAD.
 ##
 ## THE SEQUENCE
 ## ------------
@@ -62,11 +63,11 @@
 ## -----------
 ## The park and the borrowed-call stub exist for x86/x64 (``EB FE``, a
 ## ``CONTEXT_AMD64`` / ``CONTEXT_i386``) and for native Windows/ARM64
-## (``B .`` = ``0x14000000``, a ``CONTEXT_ARM64``). Each host parks only children of its own
-## machine: an ARM64 host refuses an x64-emulated child, an x64 host an ARM64
-## one. A 32-bit host cannot address a 64-bit child's PEB or thread context
-## either, so that combination reports ``epsUnsupported`` too; it is already
-## handled by the 64-bit inject helper.
+## (``B .`` = ``0x14000000``, a ``CONTEXT_ARM64``). Each host parks only
+## children of its own machine: an ARM64 host refuses an x64-emulated child, an
+## x64 host an ARM64 one. A 32-bit host cannot address a 64-bit child's PEB or
+## thread context either, so that combination reports ``epsUnsupported`` too; it
+## is already handled by the 64-bit inject helper.
 
 when not defined(windows):
   {.error: "stackable_hooks/windows_entry_park is Windows-only".}

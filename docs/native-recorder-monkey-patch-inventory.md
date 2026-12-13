@@ -190,8 +190,10 @@ Recorder components:
 
 - the native recorder's Windows inline-hook library;
 - its IAT patcher;
-- already partly extracted in `nim-stackable-hooks/src/stackable_hooks/inline_hook/windows/`;
-- already partly extracted in `nim-stackable-hooks/src/stackable_hooks/platform/windows_iat_patcher.nim`;
+- already partly extracted in
+  `nim-stackable-hooks/src/stackable_hooks/inline_hook/windows/`;
+- already partly extracted in
+  `nim-stackable-hooks/src/stackable_hooks/platform/windows_iat_patcher.nim`;
 - its ntdll detours;
 - its `LdrLoadDll` detour.
 

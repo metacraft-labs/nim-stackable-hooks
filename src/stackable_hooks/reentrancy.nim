@@ -14,20 +14,19 @@
 ## via TlsGetValue).  Either way, the storage lives outside the PE TLS
 ## directory of `ct_interpose.dll`.
 ##
-## An earlier diagnostic pass localised a residual STATUS_ACCESS_VIOLATION on the
-## .NET CLR record path to the *hook-entry transition* on CLR-spawned
-## threads -- threads created via `NtCreateThreadEx` BEFORE the loader
-## mapped `ct_interpose.dll`.  Such threads have a per-thread TLS array
-## populated only with the TLS entries of the modules that were loaded
-## when the thread was created; the dynamically-loaded `ct_interpose.dll`
-## adds its entries to the *image* TLS Directory, but the loader patches
-## the per-thread TLS array (via the `TlsExpansionSlots` mechanism the
-## NT loader maintains on each TEB) only the next time that thread
-## either enters a syscall via the loader-aware path or `LdrLoadDll`
-## explicitly sweeps existing threads.  CLR-spawned threads that fire
-## an inline-detoured NT syscall before the loader's expansion-slot
-## fix-up have a TLS-array hole at the offset the Nim threadvar codegen
-## reads -- the prologue AVs before the hook body's first statement.
+## An earlier diagnostic pass localised a residual STATUS_ACCESS_VIOLATION on
+## the .NET CLR record path to the *hook-entry transition* on CLR-spawned
+## threads -- threads created via `NtCreateThreadEx` BEFORE the loader mapped
+## `ct_interpose.dll`.  Such threads have a per-thread TLS array populated only
+## with the TLS entries of the modules that were loaded when the thread was
+## created; the dynamically-loaded `ct_interpose.dll` adds its entries to the
+## *image* TLS Directory, but the loader patches the per-thread TLS array (via
+## the `TlsExpansionSlots` mechanism the NT loader maintains on each TEB) only
+## the next time that thread either enters a syscall via the loader-aware path
+## or `LdrLoadDll` explicitly sweeps existing threads.  CLR-spawned threads that
+## fire an inline-detoured NT syscall before the loader's expansion-slot fix-up
+## have a TLS-array hole at the offset the Nim threadvar codegen reads -- the
+## prologue AVs before the hook body's first statement.
 ##
 ## *The first fix.*  Mirror the precedent already established by the
 ## recorder's runtime-internal lock (and used by
@@ -75,12 +74,12 @@ when defined(windows) and defined(vcc) and
    patches every alive thread's TLS array when a new DLL is mapped.
    The TlsAlloc fix was preceded by an experiment (an in-process
    vectored exception handler at the AV site, capturing RIP + register
-   state) which showed that this premise is FALSE for the .NET CLR's raw-NtCreateThreadEx
-   thread set: those threads have TEB::ThreadLocalStoragePointer ==
-   NULL on entry to any inline hook, and the MSVC-emitted
-   `__declspec(thread)` accessor (`mov rdx, gs:[58h]; mov rcx,
-   [rdx+rcx*8]; ...`) AVs at the second load with FaultAddress=0x8.
-   Reproduced 5/5 with QPC alone armed at 82-83 events.
+   state) which showed that this premise is FALSE for the .NET CLR's
+   raw-NtCreateThreadEx thread set: those threads have
+   TEB::ThreadLocalStoragePointer == NULL on entry to any inline hook, and the
+   MSVC-emitted `__declspec(thread)` accessor (`mov rdx, gs:[58h]; mov rcx,
+   [rdx+rcx*8]; ...`) AVs at the second load with FaultAddress=0x8. Reproduced
+   5/5 with QPC alone armed at 82-83 events.
 
    TlsAlloc / TlsGetValue dispatches via the TEB's *inline*
    `TlsSlots[64]` array (TEB+0x1480 on x64), which is unconditionally
@@ -270,9 +269,9 @@ void *_ct_hook_depth_outer_caller(void) {
    stashing the depth + name array INSIDE multiple separate
    TLS slots so no heap allocator is touched on virgin CLR / D /
    loader-init threads.  Mirrors the TlsAlloc fix of the
-   reentrancy counter above (TlsAlloc + TlsGetValue dispatched through TEB.TlsSlots[64]) so
-   threads that bypass the loader-driven TLS-array sweep still
-   reach a valid slot.
+   reentrancy counter above (TlsAlloc + TlsGetValue dispatched through
+   TEB.TlsSlots[64]) so threads that bypass the loader-driven TLS-array sweep
+   still reach a valid slot.
 
    To represent up to 16 names + a depth counter inside TLS slots
    only (no heap), we use 17 separate ``TlsAlloc``-managed slots:

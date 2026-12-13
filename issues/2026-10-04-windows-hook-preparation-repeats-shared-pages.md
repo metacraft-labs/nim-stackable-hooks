@@ -48,5 +48,6 @@ This serves the original-protection requirements of the Windows ARM
 compiler startup-stall record (closed as fixed in `5afbfd1`; read it with
 `git show 5afbfd1^ -- issues`): patch writes stay protected by thread
 suspension and each region returns to its own original protection. It also
-keeps the release's timing and correctness gates unchanged. The cross-page write-restoration and partial-freeze
-issues are separate; this candidate does not claim to repair them.
+keeps the release's timing and correctness gates unchanged. The cross-page
+write-restoration and partial-freeze issues are separate; this candidate does
+not claim to repair them.

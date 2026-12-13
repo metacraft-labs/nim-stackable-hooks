@@ -1,9 +1,9 @@
 ## The AArch64 relocation behind the Windows on Arm64 inline hook
-## (``inline_hook/windows/a64_relocate.c``). The module is pure encoding, so this test runs on every host:
-## each case relocates one instruction between two fixed addresses and
-## compares the exact words. The expected words were disassembled with
-## `llvm-mc --disassemble -triple=aarch64` (LLVM 21.1.8) when the cases were
-## written, and the comment on each row is that disassembly.
+## (``inline_hook/windows/a64_relocate.c``). The module is pure encoding, so
+## this test runs on every host: each case relocates one instruction between two
+## fixed addresses and compares the exact words. The expected words were
+## disassembled with `llvm-mc --disassemble -triple=aarch64` (LLVM 21.1.8) when
+## the cases were written, and the comment on each row is that disassembly.
 ##
 ## No mocks: the C module under test is compiled into this binary.
 

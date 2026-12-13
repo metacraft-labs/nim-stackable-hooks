@@ -3,9 +3,10 @@
 Status: DONE after final parent-level review on 2026-06-30.
 
 This document records the migration of CodeTracer's multi-core recorder (MCR)
-onto the helpers inventoried in `docs/mfw0-mcr-monkey-patch-inventory.md`.
-For each MCR monkey-patch helper family it states which low-level mechanism
-MCR consumes from `nim-stackable-hooks`, what MCR keeps, the pass that moved it, and the runtime
+onto the helpers inventoried in
+`docs/native-recorder-monkey-patch-inventory.md`. For each MCR monkey-patch
+helper family it states which low-level mechanism MCR consumes from
+`nim-stackable-hooks`, what MCR keeps, the pass that moved it, and the runtime
 validation still owed (§ "Remaining Validation"). MCR policy, record/replay
 behavior, event schemas, target lists, diagnostics, and stage0 composition stay
 MCR-owned.
@@ -57,8 +58,9 @@ instruction decoder, and imposes no thread-suspension or install-timing policy.
 
 How MCR consumes it (syscall-wrapper pass):
 
-- the `syscall(2)` call-site patcher imports `stackable_hooks/platform/linux_raw_syscalls`
-  so the neutral C ABI is linked into the MCR interpose library.
+- the `syscall(2)` call-site patcher imports
+  `stackable_hooks/platform/linux_raw_syscalls` so the neutral C ABI is linked
+  into the MCR interpose library.
 - MCR's `_ct_cp_apply_patch` compatibility symbol delegates to
   `stackable_linux_patch_absolute_jump_tx` and keeps the `_ct_cp_last_stage` /
   `_ct_cp_last_errno` diagnostic surface that MCR lifecycle logging and
@@ -240,7 +242,7 @@ Several validation tasks remain outside what a Linux host can prove:
    traced workloads. The Linux-host review exercised controlled stackable
    fixtures and targeted compile/object checks, not those full runtime paths.
 3. Keep tracking the known broad host limitation of the recorder's Windows
-   library initialisation module: from a Linux host, `nim check --os:windows -d:vcc` fails because
-   Nim converts unrelated C compile pragmas to Windows-style absolute paths for
-   graphics/OpenGL/Vulkan C files. The migrated Windows modules pass targeted
-   cross-checks.
+   library initialisation module: from a Linux host,
+   `nim check --os:windows -d:vcc` fails because Nim converts unrelated C
+   compile pragmas to Windows-style absolute paths for graphics/OpenGL/Vulkan C
+   files. The migrated Windows modules pass targeted cross-checks.

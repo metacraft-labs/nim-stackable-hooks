@@ -4,12 +4,12 @@
 ## (io-mon's ``injectSpawnedChild``). This test makes exactly that call, as
 ## the shim would, on real children of each machine.
 ##
-## Contract: the "machine gate" (``stackable_hooks/windows_machine``). A child no shim of this process can
-## serve -- including an ARM64X image that an x64 parent starts in x64 mode,
-## such as System32's cmd.exe on Windows on Arm -- is left exactly as
-## CreateProcessW created it: nothing is loaded into it and it runs to its own
-## exit code once the caller resumes it. A child of this process's machine is
-## injected and initialised.
+## Contract: the "machine gate" (``stackable_hooks/windows_machine``). A child
+## no shim of this process can serve -- including an ARM64X image that an x64
+## parent starts in x64 mode, such as System32's cmd.exe on Windows on Arm -- is
+## left exactly as CreateProcessW created it: nothing is loaded into it and it
+## runs to its own exit code once the caller resumes it. A child of this
+## process's machine is injected and initialised.
 ##
 ## The root launcher's counterpart is ``test_windows_root_machine_gate``;
 ## children and helpers are shared through

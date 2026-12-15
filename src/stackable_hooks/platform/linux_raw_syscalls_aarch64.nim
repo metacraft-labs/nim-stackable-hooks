@@ -27,6 +27,8 @@
 
 import std/os
 
+import ./linux_patch_write_lock
+
 # Make the shared header findable from this module's own directory, regardless
 # of the consumer's build flags (self-contained include path).
 {.passC: "-I" & currentSourcePath().parentDir().}
@@ -139,6 +141,9 @@ __asm__(
   "    .cfi_endproc\n"
   ".size stackable_linux_aarch64_raw_syscall6, .-stackable_linux_aarch64_raw_syscall6\n"
 );
+
+#define STACKABLE_PATCH_LOCK_SYSCALL6 stackable_linux_aarch64_raw_syscall6
+""" & linuxPatchWriteLockC & """
 
 static long stackable_linux_aarch64_raw_mprotect(uintptr_t addr, size_t len,
                                                  int prot) {
@@ -279,9 +284,20 @@ static void stackable_linux_aarch64_init_patch_result(
   (void)capture_restore;
 }
 
+/* The write-enable / write / write-disable sequence runs under the patch
+ * write lock (linux_patch_write_lock.nim): a second writer on the same page
+ * must not return it to R-X while the first is still writing. */
+static int stackable_linux_aarch64_patch_absolute_jump_tx_locked(void *target, void *replacement, int capture_restore, struct stackable_linux_patch_result *out);
 int stackable_linux_aarch64_patch_absolute_jump_tx(
     void *target, void *replacement, int capture_restore,
     struct stackable_linux_patch_result *out) {
+  struct stackable_linux_patch_lock patch_lock;
+  stackable_linux_patch_lock_acquire(&patch_lock);
+  int rc = stackable_linux_aarch64_patch_absolute_jump_tx_locked(target, replacement, capture_restore, out);
+  stackable_linux_patch_lock_release(&patch_lock);
+  return rc;
+}
+static int stackable_linux_aarch64_patch_absolute_jump_tx_locked(void *target, void *replacement, int capture_restore, struct stackable_linux_patch_result *out) {
   stackable_linux_aarch64_init_patch_result(out, target, replacement, capture_restore);
   if (out) out->stage = STACKABLE_LINUX_PATCH_STAGE_VALIDATE_TARGET;
   if (target == NULL || replacement == NULL) {

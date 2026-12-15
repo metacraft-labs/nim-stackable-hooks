@@ -4,6 +4,20 @@
 
 ### Fixed
 
+- **Concurrent Linux patch writes on one page no longer fault.** Every
+  writer that makes code writable to patch it (the syscall-site patch and
+  restore, the body-patch install and restore, the vDSO overlay, on x86-64,
+  32-bit ARM and AArch64) made the page `RWX`, wrote, and made it `R-X`
+  again with nothing excluding a second writer. When two threads patched
+  sites on one page, the one that finished first could return the page to
+  `R-X` before the other wrote, and the process died of SIGSEGV. The
+  sequence now runs under one lock per loaded copy of the library, taken
+  with atomics and raw system calls only, held with every asynchronous
+  signal blocked (a patching signal handler cannot interrupt a transaction
+  on its own thread), and kept on a `MADV_WIPEONFORK` page so a fork child
+  starts with it free. `tests/test_linux_patch_page_concurrency.nim` covers
+  all three.
+
 - **The Linux hook-depth guard and patch bookkeeping accept only their own
   image as caller.** `stackable_linux_preload_enter_hook`,
   `stackable_linux_patch_registry_reset` / `_record`,

@@ -14,6 +14,8 @@
 
 import std/strutils
 
+import ./linux_patch_write_lock
+
 type
   LinuxRawSyscallDiagnostic* = enum
     lrsOk = "ok"
@@ -770,6 +772,9 @@ __asm__(
   ".size stackable_linux_static_raw_syscall6, .-stackable_linux_static_raw_syscall6\n"
 );
 
+#define STACKABLE_PATCH_LOCK_SYSCALL6 stackable_linux_raw_syscall6
+""" & linuxPatchWriteLockC & """
+
 long stackable_linux_clone_continuation_trampoline(
     long nr, long a0, long a1, long a2, long a3, long a4, long a5,
     void *resume_rip, long *user_gregs);
@@ -888,9 +893,21 @@ static void stackable_linux_init_patch_result(
   out->restore_captured = 0;
 }
 
+/* Every function below that makes code writable to patch it runs its
+ * write-enable / write / write-disable sequence under the patch write lock
+ * (linux_patch_write_lock.nim): a second writer on the same page must not
+ * return it to R-X while the first is still writing. */
+static int stackable_linux_patch_absolute_jump_tx_locked(void *target, void *replacement, int capture_restore, struct stackable_linux_patch_result *out);
 int stackable_linux_patch_absolute_jump_tx(
     void *target, void *replacement, int capture_restore,
     struct stackable_linux_patch_result *out) {
+  struct stackable_linux_patch_lock patch_lock;
+  stackable_linux_patch_lock_acquire(&patch_lock);
+  int rc = stackable_linux_patch_absolute_jump_tx_locked(target, replacement, capture_restore, out);
+  stackable_linux_patch_lock_release(&patch_lock);
+  return rc;
+}
+static int stackable_linux_patch_absolute_jump_tx_locked(void *target, void *replacement, int capture_restore, struct stackable_linux_patch_result *out) {
   stackable_linux_init_patch_result(out, target, replacement, capture_restore);
   if (out) out->stage = STACKABLE_LINUX_PATCH_STAGE_VALIDATE_TARGET;
   if (target == NULL || replacement == NULL) {
@@ -964,9 +981,17 @@ static void stackable_linux_init_int3_result(
   out->target = (unsigned long)(uintptr_t)target;
 }
 
+static int stackable_linux_patch_int3_syscall_tx_page_size_locked(void *target, unsigned long caller_page_size, struct stackable_linux_int3_patch_result *out);
 static int stackable_linux_patch_int3_syscall_tx_page_size(
     void *target, unsigned long caller_page_size,
     struct stackable_linux_int3_patch_result *out) {
+  struct stackable_linux_patch_lock patch_lock;
+  stackable_linux_patch_lock_acquire(&patch_lock);
+  int rc = stackable_linux_patch_int3_syscall_tx_page_size_locked(target, caller_page_size, out);
+  stackable_linux_patch_lock_release(&patch_lock);
+  return rc;
+}
+static int stackable_linux_patch_int3_syscall_tx_page_size_locked(void *target, unsigned long caller_page_size, struct stackable_linux_int3_patch_result *out) {
   stackable_linux_init_int3_result(out, target);
   if (out) out->stage = STACKABLE_LINUX_PATCH_STAGE_VALIDATE_TARGET;
   if (target == NULL) {
@@ -1055,8 +1080,16 @@ int stackable_linux_patch_int3_syscall_tx_fixed_page(
       target, page_size, out);
 }
 
+static int stackable_linux_restore_int3_syscall_locked(void *target, unsigned char original_first_byte, int *out_errno);
 __attribute__((noinline)) int stackable_linux_restore_int3_syscall(
     void *target, unsigned char original_first_byte, int *out_errno) { STACKABLE_LINUX_RAW_OWN_CALLER_ONLY(STACKABLE_LINUX_PATCH_INVALID_ARGUMENT);
+  struct stackable_linux_patch_lock patch_lock;
+  stackable_linux_patch_lock_acquire(&patch_lock);
+  int rc = stackable_linux_restore_int3_syscall_locked(target, original_first_byte, out_errno);
+  stackable_linux_patch_lock_release(&patch_lock);
+  return rc;
+}
+static int stackable_linux_restore_int3_syscall_locked(void *target, unsigned char original_first_byte, int *out_errno) {
   if (out_errno) *out_errno = 0;
   if (target == NULL) return STACKABLE_LINUX_PATCH_INVALID_ARGUMENT;
 
@@ -1466,9 +1499,17 @@ int stackable_linux_patch_absolute_jump(void *target, void *replacement,
   return rc;
 }
 
+static int stackable_linux_restore_absolute_jump_locked(void *target, unsigned char *saved14, int *out_errno);
 __attribute__((noinline)) int stackable_linux_restore_absolute_jump(void *target,
                                           unsigned char *saved14,
                                           int *out_errno) { STACKABLE_LINUX_RAW_OWN_CALLER_ONLY(3);
+  struct stackable_linux_patch_lock patch_lock;
+  stackable_linux_patch_lock_acquire(&patch_lock);
+  int rc = stackable_linux_restore_absolute_jump_locked(target, saved14, out_errno);
+  stackable_linux_patch_lock_release(&patch_lock);
+  return rc;
+}
+static int stackable_linux_restore_absolute_jump_locked(void *target, unsigned char *saved14, int *out_errno) {
   if (out_errno) *out_errno = 0;
   if (target == NULL || saved14 == NULL) return 3;
 
@@ -1824,12 +1865,18 @@ int stackable_linux_vdso_overlay_patch_tx(
     }
     return STACKABLE_LINUX_PATCH_VDSO_OVERLAY_FAILED;
   }
+  /* The overlay is a patch write like any other: under the patch write
+   * lock, so no other writer finds the image half-replaced. malloc and free
+   * stay outside it, since they can reach hooked calls that patch. */
+  struct stackable_linux_patch_lock patch_lock;
+  stackable_linux_patch_lock_acquire(&patch_lock);
   memcpy(snapshot, (void *)aligned_base, span);
 
   long mapped = stackable_linux_raw_mmap((void *)aligned_base, span,
       PROT_READ | PROT_WRITE | PROT_EXEC,
       MAP_FIXED | MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   if (mapped < 0 || (uintptr_t)mapped != aligned_base) {
+    stackable_linux_patch_lock_release(&patch_lock);
     if (out) {
       out->diagnostic = STACKABLE_LINUX_PATCH_VDSO_OVERLAY_FAILED;
       out->overlay_diagnostic = STACKABLE_LINUX_PATCH_VDSO_OVERLAY_FAILED;
@@ -1840,11 +1887,12 @@ int stackable_linux_vdso_overlay_patch_tx(
   }
 
   memcpy((void *)aligned_base, snapshot, span);
-  free(snapshot);
   stackable_linux_write_abs_jump((unsigned char *)target, replacement);
 
   long protect_rc = stackable_linux_raw_mprotect(aligned_base, span,
                                                  PROT_READ | PROT_EXEC);
+  stackable_linux_patch_lock_release(&patch_lock);
+  free(snapshot);
   if (protect_rc < 0 && out) {
     out->os_errno = (int)(-protect_rc);
   }
@@ -2881,6 +2929,9 @@ __asm__(
 #endif
 );
 
+#define STACKABLE_PATCH_LOCK_SYSCALL6 stackable_linux_raw_syscall6
+""" & linuxPatchWriteLockC & """
+
 static long stackable_linux_raw_mprotect(uintptr_t addr, size_t len, int prot) {
   return stackable_linux_raw_syscall6((long)SYS_mprotect, (long)addr,
                                       (long)len, (long)prot, 0, 0, 0);
@@ -2938,9 +2989,21 @@ static void stackable_linux_init_patch_result(
   out->patch_size = STACKABLE_ARM_JUMP_SIZE;
 }
 
+/* Every function below that makes code writable to patch it runs its
+ * write-enable / write / write-disable sequence under the patch write lock
+ * (linux_patch_write_lock.nim): a second writer on the same page must not
+ * return it to R-X while the first is still writing. */
+static int stackable_linux_patch_absolute_jump_tx_locked(void *target, void *replacement, int capture_restore, struct stackable_linux_patch_result *out);
 int stackable_linux_patch_absolute_jump_tx(
     void *target, void *replacement, int capture_restore,
     struct stackable_linux_patch_result *out) {
+  struct stackable_linux_patch_lock patch_lock;
+  stackable_linux_patch_lock_acquire(&patch_lock);
+  int rc = stackable_linux_patch_absolute_jump_tx_locked(target, replacement, capture_restore, out);
+  stackable_linux_patch_lock_release(&patch_lock);
+  return rc;
+}
+static int stackable_linux_patch_absolute_jump_tx_locked(void *target, void *replacement, int capture_restore, struct stackable_linux_patch_result *out) {
   stackable_linux_init_patch_result(out, target, replacement);
   if (out) out->stage = STACKABLE_LINUX_PATCH_STAGE_VALIDATE_TARGET;
   if (target == NULL || replacement == NULL) {
@@ -2995,8 +3058,16 @@ int stackable_linux_patch_absolute_jump_tx(
   return STACKABLE_LINUX_PATCH_OK;
 }
 
+static int stackable_linux_restore_absolute_jump_locked(void *target, unsigned char *saved, int *out_errno);
 __attribute__((noinline)) int stackable_linux_restore_absolute_jump(void *target, unsigned char *saved,
                                           int *out_errno) { STACKABLE_LINUX_RAW_OWN_CALLER_ONLY(3);
+  struct stackable_linux_patch_lock patch_lock;
+  stackable_linux_patch_lock_acquire(&patch_lock);
+  int rc = stackable_linux_restore_absolute_jump_locked(target, saved, out_errno);
+  stackable_linux_patch_lock_release(&patch_lock);
+  return rc;
+}
+static int stackable_linux_restore_absolute_jump_locked(void *target, unsigned char *saved, int *out_errno) {
   if (out_errno) *out_errno = 0;
   if (target == NULL || saved == NULL) return STACKABLE_LINUX_PATCH_INVALID_ARGUMENT;
   long page_size = sysconf(_SC_PAGESIZE);
@@ -3042,9 +3113,17 @@ static int stackable_linux_arm_udf_width(const unsigned char *p) {
   return 0;
 }
 
+static int stackable_linux_patch_int3_syscall_tx_page_size_locked(void *target, unsigned long caller_page_size, struct stackable_linux_int3_patch_result *out);
 static int stackable_linux_patch_int3_syscall_tx_page_size(
     void *target, unsigned long caller_page_size,
     struct stackable_linux_int3_patch_result *out) {
+  struct stackable_linux_patch_lock patch_lock;
+  stackable_linux_patch_lock_acquire(&patch_lock);
+  int rc = stackable_linux_patch_int3_syscall_tx_page_size_locked(target, caller_page_size, out);
+  stackable_linux_patch_lock_release(&patch_lock);
+  return rc;
+}
+static int stackable_linux_patch_int3_syscall_tx_page_size_locked(void *target, unsigned long caller_page_size, struct stackable_linux_int3_patch_result *out) {
   stackable_linux_init_int3_result(out, target);
   if (out) out->stage = STACKABLE_LINUX_PATCH_STAGE_VALIDATE_TARGET;
   if (target == NULL) {
@@ -3124,8 +3203,16 @@ int stackable_linux_patch_int3_syscall_tx_fixed_page(
   return stackable_linux_patch_int3_syscall_tx_page_size(target, page_size, out);
 }
 
+static int stackable_linux_restore_int3_syscall_locked(void *target, unsigned char original_first_byte, int *out_errno);
 __attribute__((noinline)) int stackable_linux_restore_int3_syscall(
     void *target, unsigned char original_first_byte, int *out_errno) { STACKABLE_LINUX_RAW_OWN_CALLER_ONLY(STACKABLE_LINUX_PATCH_INVALID_ARGUMENT);
+  struct stackable_linux_patch_lock patch_lock;
+  stackable_linux_patch_lock_acquire(&patch_lock);
+  int rc = stackable_linux_restore_int3_syscall_locked(target, original_first_byte, out_errno);
+  stackable_linux_patch_lock_release(&patch_lock);
+  return rc;
+}
+static int stackable_linux_restore_int3_syscall_locked(void *target, unsigned char original_first_byte, int *out_errno) {
   (void)original_first_byte;
   if (out_errno) *out_errno = 0;
   if (target == NULL) return STACKABLE_LINUX_PATCH_INVALID_ARGUMENT;
@@ -3440,13 +3527,19 @@ int stackable_linux_vdso_overlay_patch_tx(unsigned long image_base, unsigned lon
   if (span == 0 || span > (size_t)(1024 * 1024)) { if (out) out->diagnostic = STACKABLE_LINUX_PATCH_INVALID_ARGUMENT; return STACKABLE_LINUX_PATCH_INVALID_ARGUMENT; }
   unsigned char *snap = (unsigned char *)malloc(span);
   if (snap == NULL) { if (out) { out->diagnostic = STACKABLE_LINUX_PATCH_VDSO_OVERLAY_FAILED; out->overlay_diagnostic = STACKABLE_LINUX_PATCH_VDSO_OVERLAY_FAILED; out->os_errno = ENOMEM; } return STACKABLE_LINUX_PATCH_VDSO_OVERLAY_FAILED; }
+  /* Under the patch write lock like every patch write; malloc/free outside
+   * it, since they can reach hooked calls that patch. */
+  struct stackable_linux_patch_lock patch_lock;
+  stackable_linux_patch_lock_acquire(&patch_lock);
   memcpy(snap, (void *)ab, span);
   long mapped = stackable_linux_raw_mmap((void *)ab, span, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_FIXED | MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-  if (mapped < 0 || (uintptr_t)mapped != ab) { if (out) { out->diagnostic = STACKABLE_LINUX_PATCH_VDSO_OVERLAY_FAILED; out->overlay_diagnostic = STACKABLE_LINUX_PATCH_VDSO_OVERLAY_FAILED; out->os_errno = mapped < 0 ? (int)(-mapped) : EINVAL; } free(snap); return STACKABLE_LINUX_PATCH_VDSO_OVERLAY_FAILED; }
-  memcpy((void *)ab, snap, span); free(snap);
+  if (mapped < 0 || (uintptr_t)mapped != ab) { stackable_linux_patch_lock_release(&patch_lock); if (out) { out->diagnostic = STACKABLE_LINUX_PATCH_VDSO_OVERLAY_FAILED; out->overlay_diagnostic = STACKABLE_LINUX_PATCH_VDSO_OVERLAY_FAILED; out->os_errno = mapped < 0 ? (int)(-mapped) : EINVAL; } free(snap); return STACKABLE_LINUX_PATCH_VDSO_OVERLAY_FAILED; }
+  memcpy((void *)ab, snap, span);
   stackable_linux_arm_write_abs_jump((unsigned char *)target, replacement);
   __builtin___clear_cache((char *)target, (char *)target + STACKABLE_ARM_JUMP_SIZE);
   long pr = stackable_linux_raw_mprotect(ab, span, PROT_READ | PROT_EXEC);
+  stackable_linux_patch_lock_release(&patch_lock);
+  free(snap);
   if (pr < 0 && out) out->os_errno = (int)(-pr);
   if (out) { out->diagnostic = STACKABLE_LINUX_PATCH_OK; out->overlay_diagnostic = STACKABLE_LINUX_PATCH_OK; out->path = 2; out->patch_live = 1; out->overlay_used = 1; out->symbol_address = (unsigned long)(uintptr_t)target; }
   return STACKABLE_LINUX_PATCH_OK;

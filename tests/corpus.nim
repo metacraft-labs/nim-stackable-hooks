@@ -136,6 +136,13 @@ const testCorpus*: seq[TestEntry] = @[
          "memory is unmodified (no syscall monitor), a real " &
          "CLONE_VM|CLONE_VFORK clone through each must also leave its " &
          "creator's stack untouched."),
+  TestEntry(stem: "test_linux_patch_page_concurrency",
+    targets: @[tLinuxAmd64, tLinuxArm, tLinuxArm64, tMacosArm64, tWindowsAmd64],
+    why: "Self-gating `when defined(linux) and (defined(amd64) or " &
+         "defined(arm))` with an `else: static: doAssert` arm. Live on " &
+         "linux/amd64 and linux/arm (armhf), the two targets whose " &
+         "syscall-site patch it drives from several threads, a fork child " &
+         "and a signal handler at once."),
   TestEntry(stem: "test_linux_raw_syscalls_aarch64",
     targets: @[tLinuxAmd64, tLinuxArm64, tMacosArm64, tWindowsAmd64],
     why: "Self-gating `when defined(linux) and defined(arm64)` with an " &
@@ -390,6 +397,10 @@ const moduleCorpus*: seq[ModuleEntry] = @[
     targets: LinuxOnlyTargets,
     why: "`when not defined(linux): {.error.}` module head; reads ELF " &
          "section tables with std/posix `open`/`fstat`/`pread`."),
+  ModuleEntry(path: "src/stackable_hooks/platform/linux_patch_write_lock.nim",
+    targets: @[tLinuxAmd64, tLinuxArm, tLinuxArm64, tMacosArm64, tWindowsAmd64],
+    why: "Only a C-text constant spliced into the patching modules; it " &
+         "has no platform gate of its own."),
   ModuleEntry(path: "src/stackable_hooks/platform/linux_raw_syscalls.nim",
     targets: @[tLinuxAmd64, tLinuxArm64, tMacosArm64, tWindowsAmd64],
     why: "Compiles everywhere; its live body is " &

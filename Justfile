@@ -36,7 +36,7 @@ check-cross-targets:
     nim c -r tests/test_cross_target_compile.nim
 
 # Lint all files
-lint: lint-nix lint-private-references
+lint: lint-nix lint-private-references lint-runner-selection
 
 # Format all files
 format: format-nix
@@ -49,6 +49,12 @@ lint-nix:
 # specifications, plans or issues. State the reason in place instead.
 lint-private-references:
     bash scripts/check_private_references.sh
+
+# The workflows choose runners through devops-modules' shared selection,
+# pinned by commit. Only a revision that checks repository visibility first
+# keeps this public repository on the GitHub-hosted runners it names.
+lint-runner-selection:
+    bash scripts/check_runner_selection_pin.sh
 
 # Internal format recipes
 format-nix:

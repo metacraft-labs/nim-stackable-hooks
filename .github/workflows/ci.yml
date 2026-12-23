@@ -21,11 +21,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Shared public-repository routing with the existing self-hosted fallback.
-  # The fallback stays while the self-hosted macOS ephemeral runners can lose
-  # their connection to a running job.
+  # The shared runner selection, pinned to devops-modules `dev` as read on
+  # 2026-12-23. From devops-modules 146ea358 on it checks repository
+  # visibility first, so this public repository always gets the `preferred`
+  # GitHub-hosted runner; `fallback` applies only to a private repository.
+  # `just lint` (scripts/check_runner_selection_pin.sh) keeps every pin on a
+  # revision that does.
   choose-linux:
-    uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@cd73eba732b9190499ec78e1e65b0dd784507440
+    uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@d23a2edd79e82d5812a1a161e88fa3c46dddb00b # dev as of 2026-12-23
     with:
       preferred: ubuntu-24.04
       fallback: '["self-hosted","linux","x64"]'

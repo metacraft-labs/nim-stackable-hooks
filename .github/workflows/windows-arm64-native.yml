@@ -60,6 +60,8 @@ env:
 
 jobs:
   native-arm64:
+    # Our own runner: a pull request from a fork must not start a job on it.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     name: Windows ARM64 (native) — injection and inline-hook tests
     runs-on: [self-hosted, windows, arm64]
     timeout-minutes: 90
@@ -67,7 +69,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 

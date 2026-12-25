@@ -33,11 +33,19 @@ jobs:
     steps:
       - name: Generate CI token
         id: app-token
-        uses: actions/create-github-app-token@v1
+        # The least the private-reference check needs. It lists the
+        # organisation's private repositories (metadata) and reads the file
+        # lists of its private planning repositories through the git trees API
+        # (contents). The token is not limited to named repositories: the list
+        # must be complete to be a check, and naming those repositories in this
+        # public file would publish what the check protects.
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ secrets.CI_TOKEN_PROVIDER_APP_ID }}
           private-key: ${{ secrets.CI_TOKEN_PROVIDER_PRIVATE_KEY }}
           owner: metacraft-labs
+          permission-metadata: read
+          permission-contents: read
 
       - name: Checkout
         uses: actions/checkout@v4

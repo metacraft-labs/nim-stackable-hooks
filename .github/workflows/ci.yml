@@ -79,6 +79,7 @@ jobs:
           retention-days: 30
 
   windows-injection:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     name: Windows injection tests (x64)
     # The Windows entry-park / propagation tests need a real Windows x64 host:
     # they spawn, park, borrow and terminate real processes. No other lane here

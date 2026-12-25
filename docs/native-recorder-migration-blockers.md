@@ -1,15 +1,23 @@
 # MCR Helper Migration
 
-Status: DONE after final parent-level review on 2026-06-30.
+Status: the shared helpers are done and live in this repository. The recorder's
+mainline does not consume them: the migration passes described below were made
+on a recorder branch on 2026-06-30, and that branch has not been merged. On its
+mainline MCR uses this library's framework modules
+(`stackable_hooks/hook_registry`, `stackable_hooks/propagation`, on Windows
+also `stackable_hooks/propagation_windows`, and `stackable_hooks/reentrancy`)
+and keeps its own copies of the five patch-install families below, which have
+changed since that branch was cut. Whether the migration is redone against the
+current recorder is undecided (§ "Remaining Validation", item 1).
 
-This document records the migration of CodeTracer's multi-core recorder (MCR)
-onto the helpers inventoried in
+This document records the planned migration of CodeTracer's multi-core
+recorder (MCR) onto the helpers inventoried in
 `docs/native-recorder-monkey-patch-inventory.md`. For each MCR monkey-patch
-helper family it states which low-level mechanism MCR consumes from
-`nim-stackable-hooks`, what MCR keeps, the pass that moved it, and the runtime
-validation still owed (§ "Remaining Validation"). MCR policy, record/replay
-behavior, event schemas, target lists, diagnostics, and stage0 composition stay
-MCR-owned.
+helper family it states which low-level mechanism MCR would consume from
+`nim-stackable-hooks`, what MCR keeps, the pass that moved it on the unmerged
+branch, and the runtime validation still owed (§ "Remaining Validation"). MCR
+policy, record/replay behavior, event schemas, target lists, diagnostics, and
+stage0 composition stay MCR-owned.
 
 ## Boundary
 
@@ -21,15 +29,17 @@ lifecycle proofs, and event ABI.
 
 ## Helper Families
 
-| Helper family                       | Shared mechanism                                                        | MCR keeps                                                                 | Migration pass       | Remaining validation |
-| ----------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------- | -------------------- |
-| Linux `syscall(2)` wrapper / clone3 | `linux_raw_syscalls`: patch transactions, resolver, C ABI, trampoline   | trampoline record/replay, clone3 attribution, install policy, diagnostics | syscall-wrapper pass | none listed          |
-| Program-text syscall scan and INT3  | `linux_raw_syscalls`: INT3 transactions, register continuation, replay  | mapping selection, patched-site registry, SIGTRAP install policy, events  | INT3-scan pass       | none listed          |
-| Linux vDSO                          | `linux_raw_syscalls`: image/symbol resolution, direct and overlay patch | target list, trampolines, record/replay, recursion guards, overlay policy | vDSO pass            | item 2               |
-| POSIX atomic and JIT callsites      | `stackable_linux_*`: near allocation, patch strategy, JIT ranges        | scanning, trampoline emission, SIGTRAP dispatch, reverse patching, events | atomic/JIT pass      | item 2               |
-| Windows inline and no-suspend hooks | `inline_hook/windows_inline_hook`: inline and no-suspend installs       | stage0 discrimination, target resolution, install ordering, diagnostics   | pass 1               | item 1               |
+| Helper family                       | Shared mechanism                                                        | MCR keeps                                                                 | Migration pass (unmerged branch) | Remaining work |
+| ----------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------------------- | -------------- |
+| Linux `syscall(2)` wrapper / clone3 | `linux_raw_syscalls`: patch transactions, resolver, C ABI, trampoline   | trampoline record/replay, clone3 attribution, install policy, diagnostics | syscall-wrapper pass             | item 1         |
+| Program-text syscall scan and INT3  | `linux_raw_syscalls`: INT3 transactions, register continuation, replay  | mapping selection, patched-site registry, SIGTRAP install policy, events  | INT3-scan pass                   | item 1         |
+| Linux vDSO                          | `linux_raw_syscalls`: image/symbol resolution, direct and overlay patch | target list, trampolines, record/replay, recursion guards, overlay policy | vDSO pass                        | items 1, 3     |
+| POSIX atomic and JIT callsites      | `stackable_linux_*`: near allocation, patch strategy, JIT ranges        | scanning, trampoline emission, SIGTRAP dispatch, reverse patching, events | atomic/JIT pass                  | items 1, 3     |
+| Windows inline and no-suspend hooks | `inline_hook/windows_inline_hook`: inline and no-suspend installs       | stage0 discrimination, target resolution, install ordering, diagnostics   | pass 1                           | items 1, 2     |
 
 The sections below give each family's recorder components and the full split.
+Each "How MCR consumes it" list describes the unmerged branch; on the
+recorder's mainline that family's mechanism is still MCR's own code.
 
 ### Linux `syscall(2)` Wrapper and clone3 Patching
 
@@ -56,7 +66,7 @@ Shared mechanism, in `stackable_hooks/platform/linux_raw_syscalls`:
 The trampoline builder does not relocate RIP-relative instructions, has no full
 instruction decoder, and imposes no thread-suspension or install-timing policy.
 
-How MCR consumes it (syscall-wrapper pass):
+How MCR consumes it on the unmerged branch (syscall-wrapper pass):
 
 - the `syscall(2)` call-site patcher imports
   `stackable_hooks/platform/linux_raw_syscalls` so the neutral C ABI is linked
@@ -103,7 +113,7 @@ Shared mechanism, in `stackable_hooks/platform/linux_raw_syscalls`:
   restorer address, and the clone continuation trampoline for consumers that
   cannot return through an ordinary C raw-syscall wrapper in the child.
 
-How MCR consumes it (INT3-scan pass):
+How MCR consumes it on the unmerged branch (INT3-scan pass):
 
 - the Nim program-text scanner imports
   `stackable_hooks/platform/linux_raw_syscalls` so the static-runtime program
@@ -143,10 +153,10 @@ Shared mechanism, in `stackable_hooks/platform/linux_raw_syscalls`:
   anonymous overlay fallback for kernels that reject RWX on the vDSO page;
 - structured vDSO diagnostics.
 
-How MCR consumes it (vDSO pass): the vDSO patcher delegates live vDSO
-image discovery, exported symbol resolution, direct absolute-jump patch
-transactions, and the explicit `MAP_FIXED` overlay fallback to the shared
-module.
+How MCR consumes it on the unmerged branch (vDSO pass): the vDSO patcher
+delegates live vDSO image discovery, exported symbol resolution, direct
+absolute-jump patch transactions, and the explicit `MAP_FIXED` overlay fallback
+to the shared module.
 
 MCR keeps `ct_vdso_install`, the `ct_vdso*` diagnostic exports, the
 time/getcpu target symbol list, per-symbol trampoline bodies, record/replay
@@ -172,7 +182,7 @@ Shared mechanism, as neutral `stackable_linux_*` C ABI symbols:
   length and trampoline reachability;
 - a JIT executable-range registry with merge/subtract/deregister bookkeeping.
 
-How MCR consumes it (atomic/JIT pass):
+How MCR consumes it on the unmerged branch (atomic/JIT pass):
 
 - the atomic call-site patcher delegates per-image near trampoline page
   allocation and JMP-rel32 versus INT3 reachability decisions to the shared
@@ -213,7 +223,7 @@ Shared mechanism, in `stackable_hooks/inline_hook/windows_inline_hook`:
   symbols, and Linux-host runtime checks that the non-Windows C stubs return
   unsupported.
 
-How MCR consumes it (parent pass 1):
+How MCR consumes it on the unmerged branch (parent pass 1):
 
 - the ntdll detours use the stackable wrapper for normal, no-suspend,
   noreturn, and no-suspend noreturn installs.
@@ -231,18 +241,27 @@ transitions.
 
 ## Remaining Validation
 
-Several validation tasks remain outside what a Linux host can prove:
+The first item is the migration itself; the others remain outside what a
+Linux host can prove:
 
-1. Perform live Windows validation for the migrated NT-detour, `LdrLoadDll`,
+1. Land the migration on the recorder's mainline, or record that the recorder
+   keeps its own copies of these mechanisms; which of the two is undecided.
+   The branch was written against the recorder as it was on 2026-06-30, and
+   the recorder's mainline has since changed the same components, so landing
+   it means redoing the passes against the current recorder and then running
+   the recorder's direct-syscall, vDSO, atomic-callsite and NT-detour
+   regression suites with the same event stream shape.
+2. Perform live Windows validation for the migrated NT-detour, `LdrLoadDll`,
    `GetProcAddress`, graphics-capture, and stage0 no-suspend install paths,
    proving the stage0/single-thread no-suspend precondition at the migrated
    call sites, and review MCR's target-resolution, install-ordering, and stage0
    diagnostics against Windows traces.
-2. Perform live vDSO and POSIX atomic/JIT runtime scenarios under representative
+3. Perform live vDSO and POSIX atomic/JIT runtime scenarios under representative
    traced workloads. The Linux-host review exercised controlled stackable
    fixtures and targeted compile/object checks, not those full runtime paths.
-3. Keep tracking the known broad host limitation of the recorder's Windows
+4. Keep tracking the known broad host limitation of the recorder's Windows
    library initialisation module: from a Linux host,
    `nim check --os:windows -d:vcc` fails because Nim converts unrelated C
    compile pragmas to Windows-style absolute paths for graphics/OpenGL/Vulkan C
-   files. The migrated Windows modules pass targeted cross-checks.
+   files. On the unmerged branch the migrated Windows modules passed targeted
+   cross-checks.

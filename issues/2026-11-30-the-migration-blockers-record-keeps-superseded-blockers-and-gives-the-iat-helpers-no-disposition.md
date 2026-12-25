@@ -1,6 +1,8 @@
 # The MCR helper-migration record gives the inventoried IAT helpers no disposition
 
-Status: open (awaiting decision). Recorded 2026-11-30 from reading
+Status: open (awaiting decision) for the IAT disposition only; the
+superseded-blocker part is fixed (see the note of 2026-12-25). Recorded
+2026-11-30 from reading
 `docs/native-recorder-migration-blockers.md` and
 `docs/native-recorder-monkey-patch-inventory.md` at nim-stackable-hooks `agents`
 `6f65725` (identical at `afbdbe8` and on `dev`). Kind: stale, and a gap.
@@ -132,3 +134,27 @@ Once decided, the edit adds the IAT row and section to
 migration and the move of the CLR unpatch set out of
 `src/stackable_hooks/platform/windows_iat_patcher.nim` are the remaining work,
 and this record stays open for them.
+
+## Note, 2026-12-25: re-checked; only the IAT disposition remains
+
+Re-read at `agents` `17240cb` together with the change "docs: say the
+recorder's mainline does not consume the patch helpers", which rewrites the
+status of `docs/native-recorder-migration-blockers.md`.
+
+- The superseded statements quoted under Observed are gone, as `0462998`
+  left them, and so is the empty "Missing stackable-hooks APIs:" heading. The
+  search from Confirmation, extended with `Missing stackable-hooks APIs`,
+  `every helper family` and `either migrated`, finds nothing in the record.
+- The record no longer says DONE, and it no longer has the closing claim that
+  "every helper family named in this document" is migrated or retained. Its
+  status now says that the recorder's mainline does not consume the patch
+  helpers. So the IAT gap no longer contradicts a closing claim, but it
+  remains a gap: the record still never names the IAT helpers
+  (`grep -c -i iat` gives 0), while the inventory's § "Windows Inline and IAT
+  Helpers" still lists them and `src/stackable_hooks/platform/windows_iat_patcher.nim`
+  still exports the tracked patch records, the retroactive unpatch and
+  `isUnpatchableForClr`.
+
+Nothing in the code or the documents settles which disposition the IAT
+helpers get, so this record stays open for the question under Decision
+needed, unchanged.

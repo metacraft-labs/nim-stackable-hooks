@@ -60,6 +60,8 @@ jobs:
 
   reprobuild:
     needs: [choose-linux, choose-macos, choose-windows, choose-windows-arm]
+    permissions:
+      contents: read
     name: ${{ matrix.os }}-${{ matrix.arch }} — repro build/test
     strategy:
       fail-fast: false
@@ -94,22 +96,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Mint a GitHub App installation token via the CI Token Provider
-      # app so the reprobuild flake/sibling steps can clone the private
-      # metacraft-labs siblings and flake inputs.  GitHub free plan restricts
-      # org-level secrets with visibility ALL from being readable in private
-      # repos, so we mint per-run tokens from the app secrets stored at repo
-      # level (CI_TOKEN_PROVIDER_APP_ID + CI_TOKEN_PROVIDER_PRIVATE_KEY). Minted
-      # before the sibling clones so the workspace-lock manifest checkout (a
-      # private repository) can authenticate.
-      - name: Mint installation token for cross-repo sibling clones
-        id: ci_token
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ secrets.CI_TOKEN_PROVIDER_APP_ID }}
-          private-key: ${{ secrets.CI_TOKEN_PROVIDER_PRIVATE_KEY }}
-          owner: metacraft-labs
-
       - name: Setup dev env (reprobuild flavor)
         # Without a limit a stuck setup holds its runner for the job's full six
         # hours, and there are few Windows ARM64 runners. The slowest setup
@@ -120,13 +106,16 @@ jobs:
         # (codetracer-trace-format, codetracer-trace-format-nim) at the
         # workspace-lock-pinned revisions before materialising the env.
         id: dev-env
-        uses: metacraft-labs/metacraft-github-actions/setup-dev-env@dev
+        uses: metacraft-labs/metacraft-github-actions/setup-dev-env@1a8ad2bd4f158dc9ca897b97773ea708545555a3
         with:
           env-flavor: reprobuild
           # The Reprobuild engine is the fleet pin, the action's default:
           # `pins/reprobuild.json` in metacraft-labs/metacraft-github-actions,
           # built against the companion revisions that pinned revision locks.
-          gh-token: ${{ steps.ci_token.outputs.token }}
+          # No token: everything this job reads is public (the flake inputs
+          # and, at this setup-dev-env revision, the Reprobuild install), so
+          # no App key reaches the runner. Several legs run on GitHub-hosted
+          # runners.
 
       - name: Assert the pinned engine
         # setup-dev-env reports the engine it installed, by whichever route

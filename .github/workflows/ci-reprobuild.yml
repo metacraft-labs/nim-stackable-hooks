@@ -99,7 +99,7 @@ jobs:
       # Share the declared tarball toolchain across build, test and cross-checks.
       REPRO_TOOL_PROVISIONING: ${{ matrix.os == 'windows' && 'tarball' || '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup dev env (reprobuild flavor)
         # Without a limit a stuck setup holds its runner for the job's full six
@@ -179,7 +179,7 @@ jobs:
       # artifacts are the only way to find out why any of it actually fails.
       - name: Upload logs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: reprobuild-logs-${{ matrix.os }}-${{ matrix.arch }}
           path: |

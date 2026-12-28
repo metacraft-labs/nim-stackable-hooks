@@ -286,6 +286,7 @@ when defined(linux) and defined(amd64):
   {.compile: "fixtures/linux_raw_syscalls_c_abi_smoke.c".}
   {.emit: """
 #define _GNU_SOURCE
+#include <fcntl.h>
 #include <stdint.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -336,15 +337,31 @@ void *stackable_test_alloc_original_trampoline_target(void) {
  * The 14-byte patch window is mov(5)+call(5)+add(3)+nop(1); the trailing
  * `ret` sits past the window so it is never decoded. The point under test is
  * that the COPIED call in the trampoline still points at `helper`. */
-void *stackable_test_alloc_call_rel32_target(void **out_call_dest) {
+/* `at` is the page address of the target and `helper_at` that of the helper;
+ * 0 leaves the target to the kernel and puts the helper on the target's page. */
+void *stackable_test_alloc_call_rel32_target(void **out_call_dest,
+                                             unsigned long at,
+                                             unsigned long helper_at) {
+#ifndef MAP_FIXED_NOREPLACE
+#define MAP_FIXED_NOREPLACE 0x100000
+#endif
   long page_size = sysconf(_SC_PAGESIZE);
   if (page_size <= 0) page_size = 4096;
-  unsigned char *p = (unsigned char *)mmap(NULL, (size_t)page_size,
-      PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-  if (p == MAP_FAILED) return NULL;
-  memset(p, 0x90, (size_t)page_size);
+  unsigned char *page[2] = {NULL, NULL};  /* target, helper */
+  for (int i = 0; i < 2; i++) {
+    unsigned long want = i ? helper_at : at;
+    if (i && !want) { page[1] = page[0]; break; }
+    page[i] = (unsigned char *)mmap((void *)want, (size_t)page_size,
+        PROT_READ | PROT_WRITE | PROT_EXEC,
+        MAP_PRIVATE | MAP_ANONYMOUS | (want ? MAP_FIXED_NOREPLACE : 0), -1, 0);
+    if (page[i] == MAP_FAILED) return NULL;
+    /* A kernel older than MAP_FIXED_NOREPLACE takes the address as a hint. */
+    if (want && page[i] != (unsigned char *)want) return NULL;
+    memset(page[i], 0x90, (size_t)page_size);
+  }
+  unsigned char *p = page[0];
 
-  unsigned char *helper = p + 0x000;
+  unsigned char *helper = page[1];
   unsigned char *stub = p + 0x040;
 
   /* helper: mov $101,%eax ; ret */
@@ -363,6 +380,69 @@ void *stackable_test_alloc_call_rel32_target(void **out_call_dest) {
 
   if (out_call_dest) *out_call_dest = helper;
   return stub;
+}
+
+/* Where the kernel maps a page it may place anywhere. */
+unsigned long stackable_test_unplaced_page(void) {
+  void *p = mmap(NULL, 4096, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (p == MAP_FAILED) return 0;
+  (void)munmap(p, 4096);
+  return (unsigned long)(uintptr_t)p;
+}
+
+/* End the stub's 14-byte window with a short jump, je +0, and with
+ * `keep_call` 0 also turn its call into a mov of the same length. */
+void stackable_test_put_short_jump(void *target, int keep_call) {
+  unsigned char *stub = (unsigned char *)target;
+  if (!keep_call) stub[5] = 0xb8;
+  stub[10] = 0x74; stub[11] = 0x00; stub[12] = 0x90;
+}
+
+/* Pages this process has mapped. No allocation, so the reading does not change
+ * what it reads. */
+unsigned long stackable_test_mapped_pages(void) {
+  char buf[64];
+  unsigned long n = 0;
+  int fd = open("/proc/self/statm", O_RDONLY);
+  if (fd < 0) return 0;
+  ssize_t got = read(fd, buf, sizeof(buf));
+  (void)close(fd);
+  for (ssize_t i = 0; i < got && buf[i] >= '0' && buf[i] <= '9'; i++)
+    n = n * 10 + (unsigned long)(buf[i] - '0');
+  return n;
+}
+
+/* Take every free page within rel32 reach of `target` (`take` 1), or give them
+ * back (0). A page beside the target is filled, to show it is never replaced. */
+#define STACKABLE_TEST_REACH 0x80100000UL
+static unsigned char *stackable_test_page_of(void *target) {
+  return (unsigned char *)((uintptr_t)target & ~(uintptr_t)4095);
+}
+int stackable_test_fill_around(void *target, int take) {
+  unsigned char *page = stackable_test_page_of(target);
+  for (int below = 0; below < 2; below++) {
+    unsigned char *at = below ? page - STACKABLE_TEST_REACH : page + 4096;
+    if (!take) {
+      if (munmap(at, STACKABLE_TEST_REACH) != 0) return 0;
+      continue;
+    }
+    if (mmap(at, STACKABLE_TEST_REACH, PROT_READ,
+             MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE,
+             -1, 0) != (void *)at)
+      return 0;
+    /* The first place the search asks for on this side is 64 pages away. */
+    unsigned char *first = below ? page - 64 * 4096 : page + 64 * 4096;
+    if (mprotect(first, 4096, PROT_READ | PROT_WRITE) != 0) return 0;
+    memset(first, 0x5a, 4096);
+  }
+  return 1;
+}
+int stackable_test_filled_intact(void *target) {
+  const unsigned char *lo = stackable_test_page_of(target) - 64 * 4096;
+  const unsigned char *hi = stackable_test_page_of(target) + 64 * 4096;
+  for (int i = 0; i < 4096; i++)
+    if (lo[i] != 0x5a || hi[i] != 0x5a) return 0;
+  return 1;
 }
 
 void *stackable_test_alloc_rip_relative_target(void) {
@@ -487,8 +567,19 @@ int stackable_test_replacement_value(void) {
     {.importc: "stackable_test_alloc_original_trampoline_target", cdecl.}
   proc allocRipRelativeTarget(): pointer
     {.importc: "stackable_test_alloc_rip_relative_target", cdecl.}
-  proc allocCallRel32Target(outCallDest: ptr pointer): pointer
+  proc allocCallRel32Target(outCallDest: ptr pointer;
+                            at, helperAt: culong): pointer
     {.importc: "stackable_test_alloc_call_rel32_target", cdecl.}
+  proc unplacedPage(): culong
+    {.importc: "stackable_test_unplaced_page", cdecl.}
+  proc putShortJump(target: pointer; keepCall: cint)
+    {.importc: "stackable_test_put_short_jump", cdecl.}
+  proc mappedPages(): culong
+    {.importc: "stackable_test_mapped_pages", cdecl.}
+  proc fillAround(target: pointer; take: cint): cint
+    {.importc: "stackable_test_fill_around", cdecl.}
+  proc filledIntact(target: pointer): cint
+    {.importc: "stackable_test_filled_intact", cdecl.}
   proc replacementValue(): cint
     {.importc: "stackable_test_replacement_value", cdecl.}
   proc allocSyscallScanBuffer(): pointer
@@ -568,7 +659,7 @@ int stackable_test_replacement_value(void) {
 
       let original = buildOriginalCallTrampoline(target)
       check original.diagnostic == lrsOk
-      check original.entry != nil
+      doAssert original.entry != nil  # ends this test only, before the calls below
       check original.copiedLen == linuxAbsoluteJumpPatchSize
       let originalFn = cast[TestFn](original.entry)
       check originalFn() == 12
@@ -599,7 +690,7 @@ int stackable_test_replacement_value(void) {
 
     test "original-call trampoline relocates a rel32 call in the copied prologue":
       var callDest: pointer = nil
-      let target = allocCallRel32Target(addr callDest)
+      let target = allocCallRel32Target(addr callDest, 0, 0)
       check target != nil
       check callDest != nil
 
@@ -612,7 +703,7 @@ int stackable_test_replacement_value(void) {
 
       let built = buildOriginalCallTrampoline(target)
       check built.diagnostic == lrsOk
-      check built.entry != nil
+      doAssert built.entry != nil  # ends this test only, before the calls below
       check built.copiedLen == linuxAbsoluteJumpPatchSize
 
       # The copied `call` (e8 <rel32>) sits at entry+5; its rebased displacement
@@ -624,6 +715,85 @@ int stackable_test_replacement_value(void) {
       copyMem(addr disp, cast[pointer](entry + 6), 4)
       let copiedCallTarget = cast[uint](int64(entry) + 10 + int64(disp))
       check copiedCallTarget == cast[uint](callDest)
+
+    test "original-call trampoline is mapped near a target far from other maps":
+      # The kernel may give the trampoline an address more than 2 GiB from the
+      # target, where the copied rel32 call cannot reach its destination. The
+      # builder then has to map it near the target instead of refusing.
+      var callDest: pointer = nil
+      let target = allocCallRel32Target(addr callDest, 0x100_0000_0000'u, 0)
+      doAssert target != nil
+      let fn = cast[TestFn](target)
+      check fn() == 106                     # 101 from the helper, plus 5
+
+      # Not by a lucky layout: the page the kernel chooses is out of reach.
+      check unplacedPage() > cast[uint](target) + 0x1_0000_0000'u
+
+      # No room in reach: refused by name, nothing replaced, nothing left over.
+      doAssert fillAround(target, 1) == 1
+      let before = mappedPages()
+      let refused = buildOriginalCallTrampoline(target)
+      check mappedPages() == before
+      check refused.diagnostic == lrsTrampolineAllocFailed
+      check refused.entry == nil
+      check filledIntact(target) == 1
+      check fillAround(target, 0) == 1
+
+      let pages = mappedPages()
+      let built = buildOriginalCallTrampoline(target)
+      check mappedPages() == pages + 1      # the far page was given back
+      check built.diagnostic == lrsOk
+      doAssert built.entry != nil  # ends this test only, before the calls below
+      let distance = abs(cast[int](built.entry) - cast[int](target))
+      check distance < 0x7fffffff
+      check cast[TestFn](built.entry)() == 106
+
+    test "original-call trampoline reaches a call on the other side of the target":
+      # The page the kernel chooses is within 2 GiB of the target, but the call
+      # goes the other way and its destination is more than 2 GiB from that
+      # page. Being near the target is not enough; the copy has to reach.
+      const MiB = 0x10_0000'u
+      for (pageAbove, callBelow) in [(1536 * MiB, 1024 * MiB),
+                                     (2032 * MiB, 64 * MiB)]:
+        checkpoint("page " & $(pageAbove div MiB) & " MiB above, call " &
+                   $(callBelow div MiB) & " MiB below")
+        let at = unplacedPage() - pageAbove
+        var callDest: pointer = nil
+        let target = allocCallRel32Target(addr callDest, at, at - callBelow)
+        doAssert target != nil
+        check cast[TestFn](target)() == 106
+
+        # The layout is the one described, right before the build.
+        let chosen = unplacedPage()
+        check chosen > cast[uint](target)
+        check chosen - cast[uint](target) < 2048 * MiB
+        check chosen - cast[uint](callDest) > 2048 * MiB
+
+        let pages = mappedPages()
+        let built = buildOriginalCallTrampoline(target)
+        check mappedPages() == pages + (if built.entry != nil: 1 else: 0)
+        check built.diagnostic == lrsOk
+        doAssert built.entry != nil  # ends this test only, before the call below
+        check cast[TestFn](built.entry)() == 106
+
+    test "a copied short jump that cannot be moved is not reported as no memory":
+      # With no page free near the target, so that a needless second try would
+      # end in lrsTrampolineAllocFailed. First with a rel32 call before the
+      # short jump, which alone would justify that try, then without.
+      var callDest: pointer = nil
+      let target = allocCallRel32Target(addr callDest, 0x200_0000_0000'u, 0)
+      doAssert target != nil
+      doAssert fillAround(target, 1) == 1
+      for keepCall in [1.cint, 0]:
+        checkpoint("keepCall " & $keepCall)
+        putShortJump(target, keepCall)
+        check measureOriginalCallTrampoline(target).diagnostic == lrsOk
+        let pages = mappedPages()
+        let refused = buildOriginalCallTrampoline(target)
+        check mappedPages() == pages
+        check refused.diagnostic == lrsUnsupportedInstruction
+        check refused.entry == nil
+      check fillAround(target, 0) == 1
 
     test "transaction reports invalid target at validation stage":
       let tx = installAbsoluteJumpPatchTransaction(nil, cast[pointer](replacementValue))

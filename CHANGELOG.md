@@ -4,6 +4,16 @@
 
 ### Fixed
 
+- **An original-call trampoline is mapped near its target when it has to be.**
+  `buildOriginalCallTrampoline` mapped the trampoline wherever the kernel
+  chose. When a rel32 call or jump in the copied prologue could not reach its
+  destination from there, it refused with `lrsUnsupportedInstruction`, now and
+  then, depending on the address-space layout. It now tries once more, on the
+  free page nearest to the target from which the copied calls and jumps do
+  reach their destinations, and never replaces a mapping to get one. With no
+  such page free it refuses with `lrsTrampolineAllocFailed`. A copied short
+  jump that cannot be moved is still `lrsUnsupportedInstruction`.
+
 - **Concurrent Linux patch writes on one page no longer fault.** Every
   writer that makes code writable to patch it (the syscall-site patch and
   restore, the body-patch install and restore, the vDSO overlay, on x86-64,

@@ -1308,11 +1308,18 @@ static int stackable_linux_measure_relocatable_prefix(
  * delta = orig_addr - tramp_addr. Returns STACKABLE_LINUX_PATCH_OK, or
  * STACKABLE_LINUX_PATCH_UNSUPPORTED_INSTRUCTION if a rebased displacement no
  * longer fits its int32/int8 field (fail loudly rather than emit a silently
- * wrong branch). */
+ * wrong branch).
+ * `*too_far` (may be NULL) is set to 1 when a rel32 displacement is the only
+ * obstacle, so that another `tramp_addr` can help, and to 0 otherwise. A short
+ * branch cannot be helped: no other page is within its reach.
+ * With `tramp` NULL nothing is written; the call only tells whether a copy at
+ * `tramp_addr` would work. */
 static int stackable_linux_relocate_window(unsigned char *tramp,
                                            uintptr_t orig_addr,
                                            uintptr_t tramp_addr,
-                                           size_t copied) {
+                                           size_t copied, int *too_far) {
+  int rel32_too_far = 0;
+  if (too_far) *too_far = 0;
   const unsigned char *op_src = (const unsigned char *)orig_addr;
   size_t off = 0;
   while (off < copied) {
@@ -1357,10 +1364,11 @@ static int stackable_linux_relocate_window(unsigned char *tramp,
         memcpy(&old_disp, op_src + disp_off, 4);
         int64_t nd = (int64_t)old_disp + delta;
         if (nd < (int64_t)(-2147483647 - 1) || nd > (int64_t)2147483647) {
-          return STACKABLE_LINUX_PATCH_UNSUPPORTED_INSTRUCTION;
+          rel32_too_far = 1; /* a later short branch may still decide */
+        } else if (tramp) {
+          int32_t ndn = (int32_t)nd;
+          memcpy(tramp + disp_off, &ndn, 4);
         }
-        int32_t ndn = (int32_t)nd;
-        memcpy(tramp + disp_off, &ndn, 4);
       } else {
         signed char old_disp = (signed char)op_src[disp_off];
         int64_t nd = (int64_t)old_disp + delta;
@@ -1369,11 +1377,15 @@ static int stackable_linux_relocate_window(unsigned char *tramp,
            * without changing the instruction length. Fail loudly. */
           return STACKABLE_LINUX_PATCH_UNSUPPORTED_INSTRUCTION;
         }
-        tramp[disp_off] = (unsigned char)(signed char)nd;
+        if (tramp) tramp[disp_off] = (unsigned char)(signed char)nd;
       }
     }
 
     off += insn_len;
+  }
+  if (rel32_too_far) {
+    if (too_far) *too_far = 1;
+    return STACKABLE_LINUX_PATCH_UNSUPPORTED_INSTRUCTION;
   }
   return STACKABLE_LINUX_PATCH_OK;
 }
@@ -1411,6 +1423,47 @@ int stackable_linux_measure_original_trampoline(void *target,
     out->unsupported_offset = unsupported;
   }
   return rc;
+}
+
+/* Map `total` writable bytes on the free place nearest to `target` from which
+ * every rel32 branch in the `copied` bytes at `target` reaches its destination.
+ * That is not the same as a place near `target`: a destination may lie up to
+ * 2 GiB to one side, and a page 2 GiB to the other side is then out of reach.
+ * Looks at every 64th page, nearest first, so a small gap can be missed.
+ * Never replaces a mapping. Returns NULL when there is none, with the first
+ * mmap error in `*out_errno`, or 0 there when no address would do. */
+static unsigned char *stackable_linux_map_relocatable_near(
+    uintptr_t target, size_t copied, size_t total, int *out_errno) {
+#ifndef MAP_FIXED_NOREPLACE
+#define MAP_FIXED_NOREPLACE 0x100000
+#endif
+  long page_size = sysconf(_SC_PAGESIZE);
+  if (page_size <= 0) page_size = 4096;
+  const uintptr_t base = target & ~(uintptr_t)(page_size - 1);
+  const uintptr_t step = (uintptr_t)page_size * 64U;
+  /* 2 GiB to the destination and 2 GiB from there to the trampoline. */
+  const uintptr_t limit = 0xffffffffUL;
+  *out_errno = 0;
+  for (uintptr_t delta = step; delta < limit; delta += step) {
+    for (int above = 0; above < 2; above++) {
+      uintptr_t candidate = above ? base + delta : base - delta;
+      if (above ? candidate < base : candidate > base) continue;
+      if (stackable_linux_relocate_window(NULL, target, candidate, copied,
+                                          NULL) != STACKABLE_LINUX_PATCH_OK)
+        continue;
+      long m = stackable_linux_raw_mmap((void *)candidate, total,
+          PROT_READ | PROT_WRITE,
+          MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+      if (m >= 0 && (uintptr_t)m != candidate) {
+        /* A kernel older than the flag takes the address as a hint. */
+        (void)stackable_linux_raw_munmap((void *)(uintptr_t)m, total);
+        m = -EEXIST;
+      }
+      if (m >= 0) return (unsigned char *)candidate;
+      if (*out_errno == 0) *out_errno = (int)(-m);
+    }
+  }
+  return NULL;
 }
 
 int stackable_linux_build_original_trampoline(void *target,
@@ -1454,12 +1507,35 @@ int stackable_linux_build_original_trampoline(void *target,
    * so it reaches the same absolute target from its new address. A window with
    * no relative branch is left byte-for-byte identical by this call. */
   {
+    int too_far = 0;
     int reloc_rc = stackable_linux_relocate_window(
-        tramp, (uintptr_t)target, (uintptr_t)tramp, copied);
+        tramp, (uintptr_t)target, (uintptr_t)tramp, copied, &too_far);
     if (reloc_rc != STACKABLE_LINUX_PATCH_OK) {
       (void)stackable_linux_raw_munmap(tramp, total);
-      if (out) out->diagnostic = reloc_rc;
-      return reloc_rc;
+      tramp = NULL;
+      int map_errno = 0;
+      if (too_far) {
+        /* The kernel chose the address above, and from there a copied rel32
+         * call or jump cannot reach its destination. Try once more, on the
+         * free page nearest to `target` from which all of them can. */
+        tramp = stackable_linux_map_relocatable_near(
+            (uintptr_t)target, copied, total, &map_errno);
+        if (tramp == NULL && map_errno != 0) {
+          /* Not the instruction's fault: no place tried in reach is free. */
+          reloc_rc = STACKABLE_LINUX_PATCH_TRAMPOLINE_ALLOC_FAILED;
+        }
+      }
+      if (tramp == NULL) {
+        if (out) {
+          out->diagnostic = reloc_rc;
+          out->os_errno = map_errno;
+        }
+        return reloc_rc;
+      }
+      memcpy(tramp, target, copied);
+      /* Cannot fail: the search checked this very address. */
+      (void)stackable_linux_relocate_window(
+          tramp, (uintptr_t)target, (uintptr_t)tramp, copied, NULL);
     }
   }
   stackable_linux_write_abs_jump(tramp + copied,
@@ -4302,6 +4378,10 @@ proc buildOriginalCallTrampoline*(target: pointer;
   ## instructions, and RIP-relative memory operands are rejected rather than
   ## relocated incorrectly. Successful trampolines append a 14-byte absolute
   ## jump back to `target + copiedLen`.
+  ## When a copied rel32 call or jump cannot reach its destination from the
+  ## page the kernel chose, the trampoline goes on the free page nearest to
+  ## `target` from which it can; `lrsTrampolineAllocFailed` when none is free.
+  ## A copied short jump that cannot be moved is `lrsUnsupportedInstruction`.
   let support = linuxX8664RawSyscallSupported()
   if support != lrsOk:
     result.diagnostic = support
